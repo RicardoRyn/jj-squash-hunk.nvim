@@ -30,6 +30,7 @@ local function notify(msg, level)
   vim.notify(msg, level or vim.log.levels.INFO, { title = TITLE })
 end
 
+-- TODO: async?
 local function run(cmd, opts)
   return vim.system(cmd, vim.tbl_extend("keep", opts or {}, { text = true })):wait()
 end
@@ -72,6 +73,7 @@ local function diff_hunks(parent_content, current_content)
   for _, h in ipairs(indices) do
     local newstart, newcount = h[3], h[4]
     local newlines = {}
+    -- if remove something, newstart > newstart + newcount - 1, so this loop is skipped
     for i = newstart, newstart + newcount - 1 do
       newlines[#newlines + 1] = current_lines[i]
     end
@@ -180,8 +182,8 @@ end
 --- into the parent change. Mapping to `:JJSquashHunk` covers both modes, since a
 --- command without a range uses the cursor line and a visual `:` uses the
 --- selection.
----@param first integer
----@param last integer
+---@param first integer The staring line number of the selection.
+---@param last integer The ending line number of the selection.
 function M.squash_lines(first, last)
   local bufnr = vim.api.nvim_get_current_buf()
   local bufname = vim.api.nvim_buf_get_name(bufnr)
@@ -199,13 +201,13 @@ function M.squash_lines(first, last)
     return notify("Not inside a jj repository.", vim.log.levels.WARN)
   end
 
-  -- Note: nvim 0.12 signature is relpath(base, target).
   local relpath = vim.fs.relpath(root, filepath)
   if not relpath then
     return notify("Cannot resolve path relative to the jj root.", vim.log.levels.ERROR)
   end
 
   -- jj snapshots the file on disk, so pending edits must be saved first.
+  -- TODO: ask user whether to save the buffer, instead of saving by default.
   if vim.bo[bufnr].modified then
     local ok, err = pcall(vim.cmd, "write")
     if not ok then
@@ -266,6 +268,8 @@ function M.squash_lines(first, last)
 
   -- One-shot diff editor: headless nvim copies the prepared file into $output.
   -- arg[1..3] are $left/$right/$output; jj passes arg[4]/arg[5] through verbatim.
+  -- diff-editor.lua does only ONE thing: copy the prepare file to output/<relpath>.
+  -- jj made two more comparisons at last: diff(left, output) and diff(output, right).
   local script = tmpdir .. "/diff-editor.lua"
   vim.fn.writefile({
     'local dest = arg[3] .. "/" .. arg[5]',
@@ -287,18 +291,16 @@ function M.squash_lines(first, last)
     "--into",
     "@-",
     "--config",
-    "ui.diff-editor=["
-      .. table.concat({
-        toml_str(vim.v.progpath),
-        '"-l"',
-        toml_str(script),
-        '"$left"',
-        '"$right"',
-        '"$output"',
-        toml_str(prepared),
-        toml_str(relpath),
-      }, ",")
-      .. "]",
+    "ui.diff-editor=[" .. table.concat({
+      toml_str(vim.v.progpath),
+      '"-l"',
+      toml_str(script),
+      '"$left"',
+      '"$right"',
+      '"$output"',
+      toml_str(prepared),
+      toml_str(relpath),
+    }, ",") .. "]",
     "--config",
     "ui.diff-instructions=false",
     "--",
