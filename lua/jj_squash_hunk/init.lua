@@ -206,12 +206,17 @@ function M.squash_lines(first, last)
     return notify("Cannot resolve path relative to the jj root.", vim.log.levels.ERROR)
   end
 
-  -- jj snapshots the file on disk, so pending edits must be saved first.
-  -- TODO: ask user whether to save the buffer, instead of saving by default.
+  -- jj snapshots the file on disk. Saving includes pending buffer edits in the
+  -- squash; declining keeps them in the buffer and squashes the saved version.
   if vim.bo[bufnr].modified then
-    local ok, err = pcall(vim.cmd, "write")
-    if not ok then
-      return notify("Failed to save buffer: " .. tostring(err), vim.log.levels.ERROR)
+    local choice = vim.fn.confirm("Buffer has unsaved changes. Save before squashing?", "&Yes\n&No\n&Cancel", 3)
+    if choice == 1 then
+      local ok, err = pcall(vim.cmd, "write")
+      if not ok then
+        return notify("Failed to save buffer: " .. tostring(err), vim.log.levels.ERROR)
+      end
+    elseif choice ~= 2 then
+      return
     end
   end
 
@@ -233,8 +238,8 @@ function M.squash_lines(first, last)
   local parent_content = to_lf(parent_raw)
   local parent_lines = split_lines(parent_content)
 
-  -- Read the file from disk (== buffer content after the save above) so the
-  -- squash matches exactly what jj will snapshot.
+  -- Read the file from disk so the squash matches exactly what jj will snapshot.
+  -- If the user declined to save, pending buffer edits are deliberately excluded.
   local fh = io.open(filepath, "rb")
   if not fh then
     vim.fn.delete(tmpdir, "rf")
