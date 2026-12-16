@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.4](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.3...v0.0.4) (2026-12-16)
+
+
+### Features
+
+* **squash:** pick individual inserted lines ([3baf1cf](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/3baf1cf6603676a5a5d4cf97eb0069bffcb2f734)), closes [#6](https://github.com/RicardoRyn/jj-squash-hunk.nvim/issues/6)
+
 ## [0.0.3](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.2...v0.0.3) (2026-12-16)
 
 
