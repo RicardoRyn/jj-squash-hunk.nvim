@@ -1,35 +1,17 @@
 --- Squash the hunk under the cursor (or visual selection) from the jj working
---- change into its parent change.
+--- change into its parent change. Inserted lines are selectable individually;
+--- replacements and deletions move as whole hunks.
 ---
---- jj has no staging area, so "I have reviewed this hunk" is expressed by moving
---- it into the parent change with `jj squash -i`. This module automates that for
---- a single hunk from a normal editing buffer: it builds the parent file content
---- plus only the selected hunk(s), then drives `jj squash -i` with a one-shot
---- diff editor that copies the prepared content into `$output`. The editor is a
---- headless `nvim -l` script run by the current nvim binary, so no shell,
---- executable bit or coreutils are involved.
----
---- Diff-editor contract of `jj squash -i --from @ --into @-`:
----   $left   = file version in the destination (@-)
----   $right  = file version in the source (@)
----   $output = desired new content of the destination; whatever is written here
----             gets squashed into the parent, the rest stays in @.
+--- Usage: `:JJSquashHunk` (optionally with a range) or M.squash_lines(first, last).
 
 local M = {}
 
 local TITLE = "JJ Squash Hunk"
 
-local config = {
-  -- vim.text.diff ctxlen. 0 makes each hunk a maximal block of contiguous changed
-  -- lines, matching what gitsigns-style signs show; larger values merge
-  -- changes separated by <= 2*ctxlen unchanged lines into one hunk.
-  diff_context = 0,
-}
+-- Reserved for future user-configurable options; currently empty.
+local config = {}
 
--- A squash in flight computes hunks against the current parent; a second
--- concurrent squash would act on stale state, so re-entry is rejected.
 local busy = false
-local squash -- forward declaration; async body defined below squash_lines
 
 local function notify(msg, level)
   vim.notify(msg, level or vim.log.levels.INFO, { title = TITLE })
@@ -68,12 +50,16 @@ local function split_lines(content)
 end
 
 --- Compute hunks between two file contents with the builtin xdiff engine
---- (the same one hunk.nvim uses internally). No subprocess, no text parsing.
+--- Pure insertions (oldcount == 0) are split into one single-line hunk per
+--- inserted line, so a selection can pick individual lines. Replacements and
+--- deletions stay atomic: their old/new sides have no line-level correspondence.
 ---@return { oldstart: integer, oldcount: integer, newstart: integer, newcount: integer, newlines: string[] }[]?
 local function diff_hunks(parent_content, current_content)
   local indices = vim.text.diff(parent_content, current_content, {
     result_type = "indices",
-    ctxlen = config.diff_context,
+    -- ctxlen 0: each hunk is a maximal block of contiguous changed lines, the
+    -- finest granularity (pure insertions are split per line below).
+    ctxlen = 0,
   })
   if type(indices) ~= "table" then
     return nil
@@ -81,26 +67,36 @@ local function diff_hunks(parent_content, current_content)
   local current_lines = split_lines(current_content)
   local hunks = {}
   for _, h in ipairs(indices) do
-    local newstart, newcount = h[3], h[4]
-    local newlines = {}
-    -- if remove something, newstart > newstart + newcount - 1, so this loop is skipped
-    for i = newstart, newstart + newcount - 1 do
-      newlines[#newlines + 1] = current_lines[i]
+    local oldstart, oldcount, newstart, newcount = h[1], h[2], h[3], h[4]
+    if oldcount == 0 then
+      for i = newstart, newstart + newcount - 1 do
+        hunks[#hunks + 1] = {
+          oldstart = oldstart,
+          oldcount = 0,
+          newstart = i,
+          newcount = 1,
+          newlines = { current_lines[i] },
+        }
+      end
+    else
+      local newlines = {}
+      -- if remove something, newstart > newstart + newcount - 1, so this loop is skipped
+      for i = newstart, newstart + newcount - 1 do
+        newlines[#newlines + 1] = current_lines[i]
+      end
+      hunks[#hunks + 1] = {
+        oldstart = oldstart,
+        oldcount = oldcount,
+        newstart = newstart,
+        newcount = newcount,
+        newlines = newlines,
+      }
     end
-    hunks[#hunks + 1] = {
-      oldstart = h[1],
-      oldcount = h[2],
-      newstart = newstart,
-      newcount = newcount,
-      newlines = newlines,
-    }
   end
   return hunks
 end
 
---- Hunks whose new-side lines overlap [first, last]. Pure deletions
---- (newcount == 0) attach to the line before/after the deleted range,
---- similar to how gitsigns maps deleted hunks.
+--- Hunks whose new-side lines overlap [first, last].
 local function collect_hunks(hunks, first, last)
   local selected = {}
   for _, h in ipairs(hunks) do
@@ -118,9 +114,6 @@ local function collect_hunks(hunks, first, last)
 end
 
 --- parent_lines with only the selected hunks applied.
---- xdiff indices semantics: for pure insertions (oldcount == 0) oldstart is
---- the anchor line to insert *after* (0 = top of file); otherwise oldstart is
---- the first replaced/deleted line.
 local function apply_hunks(parent_lines, hunks)
   local out = {}
   local pos = 1
@@ -146,8 +139,7 @@ local function apply_hunks(parent_lines, hunks)
   return out
 end
 
---- Resolve a revision the same way jj.nvim does (change_id, or commit_id when
---- divergent) so its `jj://<id>/<path>` scratch buffers can be matched.
+--- Resolve a revision the same way jj.nvim does.
 local function resolve_rev_id(rev, root)
   local res = run({ "jj", "log", "--no-graph", "-r", rev, "-T", "if(divergent, commit_id, change_id)" }, { cwd = root })
   if res.code ~= 0 then
@@ -191,7 +183,7 @@ end
 
 --- Async body of squash_lines, run inside a vim.async task. The caller owns
 --- tmpdir cleanup and the busy flag, so failure branches here just return.
-function squash(tmpdir, bufnr, filepath, root, relpath, first, last)
+local function squash(tmpdir, bufnr, filepath, root, relpath, first, last)
   -- Destination (@-) version; a missing file means it was added in @.
   -- text=false because vim.system's text mode rewrites \r\n to \n, which would
   -- hide the parent's real line endings.
@@ -284,13 +276,30 @@ function squash(tmpdir, bufnr, filepath, root, relpath, first, last)
   pcall(function()
     require("gitsigns").refresh(bufnr)
   end)
-  notify(string.format("Squashed %d hunk(s) of %s into the parent change.", #selected, relpath))
+  -- Insertion sub-hunks are single lines; report them separately so a mixed
+  -- selection (picked lines + whole replacement/deletion hunks) is visible.
+  local nlines = 0
+  for _, h in ipairs(selected) do
+    if h.oldcount == 0 then
+      nlines = nlines + 1
+    end
+  end
+  local nhunks = #selected - nlines
+  local parts = {}
+  if nlines > 0 then
+    parts[#parts + 1] = string.format("%d line(s)", nlines)
+  end
+  if nhunks > 0 then
+    parts[#parts + 1] = string.format("%d hunk(s)", nhunks)
+  end
+  notify(string.format("Squashed %s of %s into the parent change.", table.concat(parts, " + "), relpath))
 end
 
 --- Squash every hunk overlapping the 1-based inclusive line range [first, last]
---- into the parent change. Mapping to `:JJSquashHunk` covers both modes, since a
---- command without a range uses the cursor line and a visual `:` uses the
---- selection.
+--- into the parent change. Inserted lines within the range are picked
+--- individually; replacement/deletion hunks move whole. Mapping to
+--- `:JJSquashHunk` covers both modes, since a command without a range uses the
+--- cursor line and a visual `:` uses the selection.
 ---@param first integer The staring line number of the selection.
 ---@param last integer The ending line number of the selection.
 function M.squash_lines(first, last)
@@ -348,9 +357,10 @@ function M.squash_lines(first, last)
   end)
 end
 
---- Merge {opts} into the defaults. The plugin registers no keymaps; map
---- `:JJSquashHunk` or `M.squash_lines()` wherever you like.
----@param opts? { diff_context?: integer }
+--- Merge {opts} into the config table (reserved for future options; currently
+--- empty). The plugin registers no keymaps; map `:JJSquashHunk` or
+--- `M.squash_lines()` wherever you like.
+---@param opts? table
 function M.setup(opts)
   config = vim.tbl_extend("force", config, opts or {})
 end
