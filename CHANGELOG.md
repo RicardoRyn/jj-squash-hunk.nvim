@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.3](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.2...v0.0.3) (2026-12-16)
+
+
+### Features
+
+* run squash asynchronously with vim.async ([9831bc5](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/9831bc598780419b1dcb7bb64a16b96f32e8e2f8)), closes [#4](https://github.com/RicardoRyn/jj-squash-hunk.nvim/issues/4)
+* **squash:** prompt before saving modified buffer ([c4daf08](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/c4daf08843541f22333f7d6c255e36bc9a7a6a87)), closes [#5](https://github.com/RicardoRyn/jj-squash-hunk.nvim/issues/5)
+
 ## [0.0.2](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.1...v0.0.2) (2026-11-17)
 
 
