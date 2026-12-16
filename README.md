@@ -17,9 +17,9 @@ into `@-`, the rest stays in `@` as work in progress.
 
 ## Requirements
 
-- Linux or macOS. Windows is untested: the diff editor is a headless `nvim -l`
+- MacOS or Linux. Windows is untested: the diff editor is a headless `nvim -l`
   script with no shell dependency, so it is expected to work.
-- Neovim >= 0.12 (`vim.text.diff`, `vim.fs.relpath`)
+- Neovim >= 0.13 (`vim.async`, `vim.text.diff`, `vim.fs.relpath`)
 - [`jj`](https://jj-vcs.github.io/jj/latest/) on `$PATH`
 - optional: [jj.nvim](https://github.com/NicolasGB/jj.nvim) — its open `jj://`
   diff buffers are refreshed in place after a squash
@@ -75,23 +75,24 @@ unchanged lines into a single hunk.
 
 ## How it works
 
-1. The buffer is written, since jj snapshots the file from disk.
-2. The parent version of the file is read with `jj file show -r @-` and diffed
-   against the current content with `vim.text.diff` (the builtin xdiff engine, so
-   no diff parsing).
-3. The hunks overlapping the cursor line or selection are applied to the parent
+1. If the buffer has unsaved changes, a prompt offers **Yes** (save and squash),
+   **No** (squash the last saved version) or **Cancel**; jj always snapshots the
+   file from disk. The parent version is read with `jj file show -r @-` and
+   diffed against the current content with `vim.text.diff`.
+2. The hunks overlapping the cursor line or selection are applied to the parent
    version, producing the content the parent should end up with.
-4. `jj squash -i --from @ --into @- -- <path>` runs with a one-shot diff editor: a
-   headless `nvim -l` script that copies that prepared content into `$output`.
-   Whatever lands in `$output` is squashed; everything else stays in `@`.
+3. `jj squash -i --from @ --into @- -- <path>` runs with a one-shot diff editor
+   (a headless `nvim -l` script) that copies that prepared content into
+   `$output`: what lands there is squashed, the rest stays in `@`. Only the
+   current buffer's path is passed, so a squash always touches one file. The
+   whole flow runs asynchronously (`vim.async`): the editor stays responsive and
+   the result arrives as a notification.
 
 ## Notes
 
-- A file first added in `@` is handled: the absent parent version is treated as
-  empty, so squashing a hunk creates the file in `@-` with just those lines.
-- Deleted lines count as hunks too; like gitsigns, a pure deletion belongs to the
-  line before and after the removed range.
-- Only the current buffer's path is passed to `jj squash`, so a squash always
-  touches exactly one file.
-- Unsaved changes are committed to disk before squashing; the command refuses to
-  run in non-file buffers (including jj.nvim's revision views).
+- A file first added in `@`: the absent parent version is treated as empty, so
+  squashing a hunk creates the file in `@-` with just those lines.
+- Deleted lines count as hunks too; like gitsigns, a pure deletion belongs to
+  the line before and after the removed range.
+- The command refuses to run in non-file buffers (including jj.nvim's revision
+  views), and invoking it again while a squash is in flight is rejected.
