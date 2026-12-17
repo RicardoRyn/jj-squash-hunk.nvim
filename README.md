@@ -8,7 +8,7 @@ Squash the hunk under the cursor — or every hunk overlapping a visual selectio
 from the jj working change into its parent change. **Inserted lines** can be picked
 individually; **replacements** and **deletions** move as whole hunks.
 
-[demo](https://private-user-images.githubusercontent.com/87841757/707834147-33a44eb3-dc72-4ec3-8305-a47036222491.mov?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTQ4NDIzNDAsIm5iZiI6MTc5NDg0MjA0MCwicGF0aCI6Ii84Nzg0MTc1Ny83MDc4MzQxNDctMzNhNDRlYjMtZGM3Mi00ZWMzLTgzMDUtYTQ3MDM2MjIyNDkxLm1vdj9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNjExMTYlMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjYxMTE2VDE1MTQwMFomWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPWUxM2I3ZWUyOGM1OWQ0ODQwZDY5ZWM1OGVhMzBkOWQwNzhjZjMwNDM0ZDRlZGE1ZmRmYmFmNTFjNGUyYjM2MWEmWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JnJlc3BvbnNlLWNvbnRlbnQtdHlwZT12aWRlbyUyRnF1aWNrdGltZSJ9.fzb9oZef2zsdvMfm6Lxloo9f2IUoNw6pBf0o2YsDp7k)
+[demo](https://private-user-images.githubusercontent.com/87841757/707834147-33a44eb3-dc72-4ec3-8305-a47036222491.mov?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTc0NjcwNzcsIm5iZiI6MTc5NzQ2Njc3NywicGF0aCI6Ii84Nzg0MTc1Ny83MDc4MzQxNDctMzNhNDRlYjMtZGM3Mi00ZWMzLTgzMDUtYTQ3MDM2MjIyNDkxLm1vdj9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNjEyMTclMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjYxMjE3VDAwMTkzN1omWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPWJjODYyOGY1N2U4NzYwYmY5ZTc3ZDYyZDI5ZTAyNDBiZDk4OTE5YTRjNTIwZjFlMWYzYTAwZDhjODU0YWU4NzYmWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JnJlc3BvbnNlLWNvbnRlbnQtdHlwZT12aWRlbyUyRnF1aWNrdGltZSJ9.xfw4fcW-IGEa0T_dWRyTmCASoHsCoIkckRtYWxQmFcU)
 
 ## Why
 
@@ -74,18 +74,19 @@ require("jj_squash_hunk").setup({})
 ## How it works
 
 1. If the buffer has unsaved changes, a prompt offers **Yes** (save and squash),
-   **No** (squash the last saved version) or **Cancel**; jj always snapshots the
-   file from disk. The parent version is read with `jj file show -r @-` and
-   diffed against the current content with `vim.text.diff`.
-2. The hunks overlapping the cursor line or selection are applied to the parent
-   version, producing the content the parent should end up with. Pure insertions
-   are split into single-line hunks first, so only the selected lines move.
-3. `jj squash -i --from @ --into @- -- <path>` runs with a one-shot diff editor
-   (a headless `nvim -l` script) that copies that prepared content into
-   `$output`: what lands there is squashed, the rest stays in `@`. Only the
-   current buffer's path is passed, so a squash always touches one file. The
-   whole flow runs asynchronously (`vim.async`): the editor stays responsive and
-   the result arrives as a notification.
+   **No** (squash the last saved version without saving) and **Cancel** (do not
+   squash). jj always snapshots files from disk.
+2. The parent version is read with `jj file show -r @-` and diffed against the
+   current content with `vim.text.diff()`, so no diff text is parsed.
+3. Pure insertions are split into single-line hunks; the hunks overlapping the
+   cursor line or selection are applied to the parent version, which yields the
+   content `@-` should end up with.
+4. `jj squash -i --from @ --into @- -- <path>` runs with a one-shot diff editor
+   — a headless `nvim -l` script that copies the prepared content into
+   `$output`. What lands in `$output` is squashed; the rest stays in `@`. Only
+   the current buffer's path is passed, so a squash always touches one file.
+5. The whole flow runs asynchronously (`vim.async`): the editor stays responsive
+   while jj works, and the result arrives as a notification.
 
 ## Notes
 

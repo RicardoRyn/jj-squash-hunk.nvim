@@ -20,9 +20,6 @@ work.
 Optional: jj.nvim (its open `jj://` diff views are refreshed in place after a
 squash) and gitsigns.nvim (refreshed after a squash when installed).
 
-The squash runs asynchronously; the editor stays responsive while jj works, and
-the result arrives as a notification.
-
 ==============================================================================
 Usage                                                   *jj-squash-hunk-usage*
 
@@ -59,17 +56,20 @@ M.squash_lines({first}, {last})                *jj_squash_hunk.squash_lines()*
 How it works                                        *jj-squash-hunk-mechanism*
 
 1.  If the buffer has unsaved changes, a prompt offers Yes (save and squash),
-    No (squash the last saved version without saving), and Cancel (do not
+    No (squash the last saved version without saving) and Cancel (do not
     squash). jj always snapshots files from disk.
 2.  The parent version is read with `jj file show -r @-` and diffed against the
     current content with |vim.text.diff()|, so no diff text is parsed.
 3.  Pure insertions are split into single-line hunks; the hunks overlapping
-    the range are applied to the parent version, which yields the content
-    `@-` should end up with.
+    the cursor line or selection are applied to the parent version, which
+    yields the content `@-` should end up with.
 4.  `jj squash -i --from @ --into @- -- <path>` runs with a one-shot diff
-    editor: a headless `nvim -l` script that copies the prepared content into
-    $output. What lands in $output is squashed; the rest stays in `@`. Only the
-    current buffer's path is passed, so a squash always touches one file.
+    editor — a headless `nvim -l` script that copies the prepared content
+    into $output. What lands in $output is squashed; the rest stays in `@`.
+    Only the current buffer's path is passed, so a squash always touches one
+    file.
+5.  The whole flow runs asynchronously (|vim.async|): the editor stays
+    responsive while jj works, and the result arrives as a notification.
 
 ==============================================================================
 Notes                                                    *jj-squash-hunk-notes*
