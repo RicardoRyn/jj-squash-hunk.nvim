@@ -25,7 +25,6 @@ into `@-`, the rest stays in `@` as work in progress.
 - [`jj`](https://jj-vcs.github.io/jj/latest/) on `$PATH`
 - optional: [jj.nvim](https://github.com/NicolasGB/jj.nvim) — its open `jj://`
   diff buffers are refreshed in place after a squash
-- optional: [gitsigns.nvim](https://github.com/lewis6991/gitsigns.nvim) — refreshed after a squash when it is installed
 
 ## Install
 
@@ -99,7 +98,7 @@ require("jj_squash_hunk").setup({})
 - A file first added in `@`: the absent parent version is treated as empty, so
   squashing selected lines creates the file in `@-` with just those lines; the
   rest stays in `@` and remains line-selectable afterwards.
-- Deleted lines count as hunks too; like gitsigns, a pure deletion belongs to
+- Deleted lines count as hunks too. A pure deletion belongs to
   the line before and after the removed range.
 - The prepared content keeps the parent's line endings, so a CRLF file is not
   rewritten wholesale.

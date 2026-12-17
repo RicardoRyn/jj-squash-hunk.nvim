@@ -273,9 +273,7 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, first, last)
   end
 
   refresh_jj_diff_views(old_parent_id, relpath, root, bufnr)
-  pcall(function()
-    require("gitsigns").refresh(bufnr)
-  end)
+
   -- Insertion sub-hunks are single lines; report them separately so a mixed
   -- selection (picked lines + whole replacement/deletion hunks) is visible.
   local nlines = 0

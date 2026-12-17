@@ -18,7 +18,7 @@ tested; Windows is untested but has no shell dependency, so it is expected to
 work.
 
 Optional: jj.nvim (its open `jj://` diff views are refreshed in place after a
-squash) and gitsigns.nvim (refreshed after a squash when installed).
+squash).
 
 ==============================================================================
 Usage                                                   *jj-squash-hunk-usage*
@@ -83,7 +83,7 @@ Notes                                                    *jj-squash-hunk-notes*
 - A file first added in `@`: the absent parent version is treated as empty, so
   squashing selected lines creates the file in `@-` with just those lines; the
   rest stays in `@` and remains line-selectable afterwards.
-- Deleted lines count as hunks too; like gitsigns, a pure deletion belongs to
+- Deleted lines count as hunks too. A pure deletion belongs to
   the line before and after the removed range.
 - The prepared content keeps the parent's line endings, so a CRLF file is not
   rewritten wholesale.
