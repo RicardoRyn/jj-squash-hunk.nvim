@@ -1,32 +1,32 @@
 # jj-squash-hunk.nvim
 
 > [!WARNING]
-> This plugin is in **alpha**. APIs, configuration and behavior may change
-> without notice.
+> This plugin is in **alpha**, and APIs, configuration and behavior may change.
 
-Squash the hunk under the cursor — or every hunk overlapping a visual selection —
-from the jj working change into its parent change. **Inserted lines** can be picked
-individually; **replacements** and **deletions** move as whole hunks.
+Squash the hunk under the cursor — or every hunk overlapping a visual selection — from the jj working change into its parent change. **Inserted lines** can be picked individually; **replacements** and **deletions** move as whole hunks.
 
-[demo](https://private-user-images.githubusercontent.com/87841757/707834147-33a44eb3-dc72-4ec3-8305-a47036222491.mov?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTc0NjcwNzcsIm5iZiI6MTc5NzQ2Njc3NywicGF0aCI6Ii84Nzg0MTc1Ny83MDc4MzQxNDctMzNhNDRlYjMtZGM3Mi00ZWMzLTgzMDUtYTQ3MDM2MjIyNDkxLm1vdj9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNjEyMTclMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjYxMjE3VDAwMTkzN1omWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPWJjODYyOGY1N2U4NzYwYmY5ZTc3ZDYyZDI5ZTAyNDBiZDk4OTE5YTRjNTIwZjFlMWYzYTAwZDhjODU0YWU4NzYmWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JnJlc3BvbnNlLWNvbnRlbnQtdHlwZT12aWRlbyUyRnF1aWNrdGltZSJ9.xfw4fcW-IGEa0T_dWRyTmCASoHsCoIkckRtYWxQmFcU)
+[demo](https://private-user-images.githubusercontent.com/87841757/749158279-05b073dd-1fa3-4ab7-af74-57e495e2345d.mov?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTc2NDcwMTYsIm5iZiI6MTc5NzY0NjcxNiwicGF0aCI6Ii84Nzg0MTc1Ny83NDkxNTgyNzktMDViMDczZGQtMWZhMy00YWI3LWFmNzQtNTdlNDk1ZTIzNDVkLm1vdj9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNjEyMTklMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjYxMjE5VDAyMTgzNlomWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPTM4MzU3MThhY2U4N2QzM2M2MTVjNzMxZmVlMmQyYmQ4NGY5NGFlNTQ2NGRmYjI3Yjk5MzJkMDhhMGNmZGQ4NDgmWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JnJlc3BvbnNlLWNvbnRlbnQtdHlwZT12aWRlbyUyRnF1aWNrdGltZSJ9.xJO3FqMwPqSeYUPVgHel-0TuEKFjiR96H8kT29D2O8w)
 
 ## Why
 
-jj has no staging area, so "I have reviewed this hunk" has nowhere to go. The
-manual answer is `jj squash -i`, picking the hunk in a diff editor, which costs
-several keystrokes per hunk. This plugin does it in one: the reviewed hunk moves
-into `@-`, the rest stays in `@` as work in progress.
+jj has no staging area, so "I have reviewed this hunk" has nowhere to go. The manual answer is `jj squash -i`, picking the hunk in a diff editor, which costs several keystrokes per hunk. This plugin does it in one: the reviewed hunk moves into `@-`, the rest stays in `@` as work in progress.
 
 ## Requirements
 
-- MacOS or Linux. Windows is untested: the diff editor is a headless `nvim -l`
-  script with no shell dependency, so it is expected to work.
+- MacOS or Linux. Windows is untested: the diff editor is a headless `nvim -l` script with no shell dependency, so it is expected to work.
 - Neovim >= 0.13 (`vim.async`, `vim.text.diff`, `vim.fs.relpath`)
 - [`jj`](https://jj-vcs.github.io/jj/latest/) on `$PATH`
-- optional: [jj.nvim](https://github.com/NicolasGB/jj.nvim) — its open `jj://`
-  diff buffers are refreshed in place after a squash
+- optional: [jj.nvim](https://github.com/NicolasGB/jj.nvim) — its open `jj://` diff buffers are refreshed in place after a squash
 
 ## Install
+
+### vim.pack
+
+```lua
+vim.pack.add({ "https://github.com/RicardoRyn/jj-squash-hunk.nvim" })
+vim.keymap.set("n", "<leader>gs", "<cmd>JJSquashHunk<cr>", { desc = "Squash hunk" })
+vim.keymap.set("x", "<leader>gs", ":JJSquashHunk<cr>", { desc = "Squash selection" })
+```
 
 ### lazy.nvim
 
@@ -43,12 +43,12 @@ into `@-`, the rest stays in `@` as work in progress.
 }
 ```
 
-### vim.pack
+## Configuration
+
+There are no user-configurable options yet. `setup({})` is accepted and reserved for future options:
 
 ```lua
-vim.pack.add({ "https://github.com/RicardoRyn/jj-squash-hunk.nvim" })
-vim.keymap.set("n", "<leader>gs", "<cmd>JJSquashHunk<cr>", { desc = "Squash hunk" })
-vim.keymap.set("x", "<leader>gs", ":JJSquashHunk<cr>", { desc = "Squash selection" })
+require("jj_squash_hunk").setup({})
 ```
 
 ## Usage
@@ -61,48 +61,23 @@ vim.keymap.set("x", "<leader>gs", ":JJSquashHunk<cr>", { desc = "Squash selectio
 
 Lua API: `require('jj_squash_hunk').squash_lines(first, last)`.
 
-## Configuration
-
-There are no user-configurable options yet. `setup({})` is accepted and reserved
-for future options:
-
-```lua
-require("jj_squash_hunk").setup({})
-```
-
 ## How it works
 
-1. If the buffer has unsaved changes, a prompt offers **Yes** (save and squash),
-   **No** (squash the last saved version without saving) and **Cancel** (do not
-   squash). jj always snapshots files from disk.
-2. The parent version is read with `jj file show -r @-` and diffed against the
-   current content with `vim.text.diff()`, so no diff text is parsed.
-3. Pure insertions are split into single-line hunks; the hunks overlapping the
-   cursor line or selection are applied to the parent version, which yields the
-   content `@-` should end up with.
-4. `jj squash -i --from @ --into @- -- <path>` runs with a one-shot diff editor
-   — a headless `nvim -l` script that copies the prepared content into
-   `$output`. What lands in `$output` is squashed; the rest stays in `@`. Only
-   the current buffer's path is passed, so a squash always touches one file.
-5. The whole flow runs asynchronously (`vim.async`): the editor stays responsive
-   while jj works, and the result arrives as a notification.
+1. If the buffer has unsaved changes, a prompt offers **Yes** (save and squash), **No** (squash the last saved version without saving) and **Cancel** (do not squash). jj always snapshots files from disk.
+2. The parent version is read with `jj file show -r @-` and diffed against the current content with `vim.text.diff()`, so no diff text is parsed.
+3. Pure insertions are split into single-line hunks; the hunks overlapping the cursor line or selection are applied to the parent version, which yields the content `@-` should end up with.
+4. `jj squash -i --from @ --into @- -- <path>` runs with a one-shot diff editor — a headless `nvim -l` script that copies the prepared content into `$output`. What lands in `$output` is squashed; the rest stays in `@`. Only the current buffer's path is passed, so a squash always touches one file.
+5. The whole flow runs asynchronously (`vim.async`): the editor stays responsive while jj works, and the result arrives as a notification.
 
-## Notes
+## FAQ
 
-- Granularity follows hunk semantics, not file state: inserted lines are
-  selectable one by one (including a file first added in `@`, which is one big
-  insertion), while replacements and deletions move as whole hunks — their old
-  and new sides have no line-level correspondence. An insertion directly
-  adjacent to a replacement is part of that replacement hunk and moves with
-  it.
-- A file first added in `@`: the absent parent version is treated as empty, so
-  squashing selected lines creates the file in `@-` with just those lines; the
-  rest stays in `@` and remains line-selectable afterwards.
-- Deleted lines count as hunks too. A pure deletion belongs to
-  the line before and after the removed range.
-- The prepared content keeps the parent's line endings, so a CRLF file is not
-  rewritten wholesale.
-- The command refuses to run in non-file buffers (including jj.nvim's revision
-  views), and invoking it again while a squash is in flight is rejected.
-- A squash is an ordinary jj operation, so `jj undo` reverts it: the hunk moves
-  back from `@-` into `@` and the working copy is restored.
+- **Can I squash individual lines?** Yes, for pure insertions. Replacements and deletions move as whole hunks because the old and new lines don't map one to one. An insertion directly next to a replacement moves with it.
+- **What if I added the file in `@`?** The plugin treats the missing parent version as empty, so the entire file counts as one insertion. Squashing selected lines creates the file in `@-` with just those lines. The remaining lines stay in `@`, and you can still select them individually.
+- **How do I select a deletion if the lines are gone?** Select the line immediately before or after the deleted range. Either line selects the entire deletion hunk.
+- **Will squashing rewrite a CRLF file?** No. The plugin preserves the parent's line endings, so it doesn't rewrite the whole file.
+- **Why won't the command run?** The command only runs in file buffers, not in jj.nvim's revision views. If a squash is already running, wait for it to finish before starting another.
+- **How do I undo a squash?** Run `jj undo` immediately after the squash. This moves the hunk back from `@-` to `@` and restores the working copy.
+
+## License
+
+[MIT](LICENSE)
