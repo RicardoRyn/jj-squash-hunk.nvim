@@ -104,3 +104,5 @@ require("jj_squash_hunk").setup({})
   rewritten wholesale.
 - The command refuses to run in non-file buffers (including jj.nvim's revision
   views), and invoking it again while a squash is in flight is rejected.
+- A squash is an ordinary jj operation, so `jj undo` reverts it: the hunk moves
+  back from `@-` into `@` and the working copy is restored.
