@@ -20,6 +20,7 @@ CONTENTS                                             *jj-squash-hunk-contents*
   Install.............................................|jj-squash-hunk-install|
   Configuration.................................|jj-squash-hunk-configuration|
   Usage.................................................|jj-squash-hunk-usage|
+  mini.diff integration..............................|jj-squash-hunk-minidiff|
   How it works...................................|jj-squash-hunk-how-it-works|
   FAQ.....................................................|jj-squash-hunk-faq|
   License.............................................|jj-squash-hunk-license|
@@ -48,9 +49,9 @@ INSTALL                                               *jj-squash-hunk-install*
 vim.pack: >
 
   vim.pack.add({ "https://github.com/RicardoRyn/jj-squash-hunk.nvim" })
-  vim.keymap.set("n", "<leader>gs", "<cmd>JJSquashHunk<cr>",
+  vim.keymap.set("n", "<leader>ga", "<cmd>JJSquashHunk<cr>",
     { desc = "Squash hunk" })
-  vim.keymap.set("x", "<leader>gs", ":JJSquashHunk<cr>",
+  vim.keymap.set("x", "<leader>ga", ":JJSquashHunk<cr>",
     { desc = "Squash selection" })
 <
 
@@ -61,8 +62,8 @@ lazy.nvim: >
     lazy = true,
     cmd = "JJSquashHunk",
     keys = {
-      { "<leader>gs", "<cmd>JJSquashHunk<cr>", desc = "Squash hunk" },
-      { "<leader>gs", ":JJSquashHunk<cr>", mode = "x",
+      { "<leader>ga", "<cmd>JJSquashHunk<cr>", desc = "Squash hunk" },
+      { "<leader>ga", ":JJSquashHunk<cr>", mode = "x",
         desc = "Squash selection hunks" },
     },
     opts = {},
@@ -81,16 +82,55 @@ reserves it for future options: >
 ==============================================================================
 USAGE                                                   *jj-squash-hunk-usage*
 
-The installation examples above map `<leader>gs` to `:JJSquashHunk` in Normal
+The installation examples above map `<leader>ga` to `:JJSquashHunk` in Normal
 and Visual mode. The plugin defines no mappings by default.
 
 - `:JJSquashHunk` - Squash the hunk under the cursor into `@-`.
 - `:'<,'>JJSquashHunk` - Squash every hunk overlapping the Visual selection.
 - `:5,12JJSquashHunk` - Squash every hunk overlapping lines 5 through 12.
 
-                          *jj-squash-hunk-lua* *jj_squash_hunk.squash_lines()*
-Lua API: `require("jj_squash_hunk").squash_lines(first, last)`. Line numbers
-start at 1 and include both endpoints.
+                           *jj-squash-hunk-lua* *jj_squash_hunk.apply_hunks()*
+Lua API: `require("jj_squash_hunk").apply_hunks(bufnr, hunks)`.
+
+`bufnr` is the buffer to squash; `0` or `nil` means the current buffer.
+
+`hunks` is a list of buffer-side ranges `{ buf_start = <line>,
+buf_count = <count> }`. Only `buf_start` and `buf_count` are read;
+`buf_count = 0` marks a deletion point. A plain line range is a single entry:
+`{ { buf_start = first, buf_count = last - first + 1 } }`.
+
+The ranges are a target hint: every hunk of the plugin's own diff overlapping
+a range moves whole, except pure insertions, which are picked line by line.
+
+Squash lines 5 through 12 of the current buffer: >
+
+  require("jj_squash_hunk").apply_hunks(0, {
+    { buf_start = 5, buf_count = 8 },
+  })
+<
+
+==============================================================================
+MINI.DIFF INTEGRATION                                *jj-squash-hunk-minidiff*
+
+`apply_hunks()` matches mini.diff's source `apply_hunks` callback, so a jj
+source can wire it directly: >
+
+  require("mini.diff").setup({
+    source = {
+      {
+        name = "jj",
+        attach = function(buf_id) ... end,
+        apply_hunks = require("jj_squash_hunk").apply_hunks,
+      },
+      require("mini.diff").gen_source.git(),
+    },
+    mappings = { apply = "<leader>ga" },
+  })
+<
+With `mappings.apply` set, mini.diff maps it in Normal, Visual and
+Operator-pending mode. `<leader>ga` followed by a motion or a textobject (for
+example `gh` for the hunk under the cursor) applies those hunks, and `.`
+repeats the last apply. The plugin has no dependency on mini.diff.
 
 ==============================================================================
 HOW IT WORKS                                     *jj-squash-hunk-how-it-works*

@@ -2,7 +2,7 @@
 --- change into its parent change. Inserted lines are selectable individually;
 --- replacements and deletions move as whole hunks.
 ---
---- Usage: `:JJSquashHunk` (optionally with a range) or M.squash_lines(first, last).
+--- Usage: `:JJSquashHunk` (optionally with a range) or M.apply_hunks(bufnr, hunks).
 
 local M = {}
 
@@ -96,21 +96,28 @@ local function diff_hunks(parent_content, current_content)
   return hunks
 end
 
---- Hunks whose new-side lines overlap [first, last].
-local function collect_hunks(hunks, first, last)
-  local selected = {}
-  for _, h in ipairs(hunks) do
-    local s, e
-    if h.newcount == 0 then
-      s, e = math.max(1, h.newstart), h.newstart + 1
-    else
-      s, e = h.newstart, h.newstart + h.newcount - 1
+--- Build a selector returning the hunks whose new-side lines overlap any of the
+--- given 1-based inclusive line ranges.
+---@param ranges { [1]: integer, [2]: integer }[]
+local function by_ranges(ranges)
+  return function(hunks)
+    local selected = {}
+    for _, h in ipairs(hunks) do
+      local s, e
+      if h.newcount == 0 then
+        s, e = math.max(1, h.newstart), h.newstart + 1
+      else
+        s, e = h.newstart, h.newstart + h.newcount - 1
+      end
+      for _, r in ipairs(ranges) do
+        if s <= r[2] and e >= r[1] then
+          selected[#selected + 1] = h
+          break
+        end
+      end
     end
-    if s <= last and e >= first then
-      selected[#selected + 1] = h
-    end
+    return selected
   end
-  return selected
 end
 
 --- parent_lines with only the selected hunks applied.
@@ -181,12 +188,9 @@ local function refresh_jj_diff_views(old_parent_id, relpath, root, file_bufnr)
   end
 end
 
---- Async body of squash_lines, run inside a vim.async task. The caller owns
---- tmpdir cleanup and the busy flag, so failure branches here just return.
-local function squash(tmpdir, bufnr, filepath, root, relpath, first, last)
-  -- Destination (@-) version; a missing file means it was added in @.
-  -- text=false because vim.system's text mode rewrites \r\n to \n, which would
-  -- hide the parent's real line endings.
+--- Async body of the squash, run inside a vim.async task. `select` picks which
+--- hunks to move into the parent.
+local function squash(tmpdir, bufnr, filepath, root, relpath, select)
   local show = run({ "jj", "file", "show", "-r", "@-", "--", relpath }, { cwd = root, text = false })
   if show.code ~= 0 and not show.stderr:match("No such path") then
     return notify("jj file show failed:\n" .. vim.trim(show.stderr), vim.log.levels.ERROR)
@@ -215,7 +219,7 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, first, last)
     return notify("No changes between the parent change and this file.", vim.log.levels.WARN)
   end
 
-  local selected = collect_hunks(hunks, first, last)
+  local selected = select(hunks)
   if #selected == 0 then
     return notify("No changed hunk under the cursor.", vim.log.levels.WARN)
   end
@@ -293,18 +297,14 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, first, last)
   notify(string.format("Squashed %s of %s into the parent change.", table.concat(parts, " + "), relpath))
 end
 
---- Squash every hunk overlapping the 1-based inclusive line range [first, last]
---- into the parent change. Inserted lines within the range are picked
---- individually; replacement/deletion hunks move whole. Mapping to
---- `:JJSquashHunk` covers both modes, since a command without a range uses the
---- cursor line and a visual `:` uses the selection.
----@param first integer The staring line number of the selection.
----@param last integer The ending line number of the selection.
-function M.squash_lines(first, last)
+--- Shared prelude: validate the buffer, resolve paths, handle unsaved changes,
+--- then run `squash` asynchronously with the given hunk selector.
+---@param bufnr integer
+---@param select fun(hunks: table[]): table[]
+local function run_squash(bufnr, select)
   if busy then
     return notify("A squash is already in progress.", vim.log.levels.WARN)
   end
-  local bufnr = vim.api.nvim_get_current_buf()
   local bufname = vim.api.nvim_buf_get_name(bufnr)
   -- The URI-scheme check catches virtual buffers like jj.nvim's `jj://<id>/<path>`
   -- revision views, which deliberately use buftype="".
@@ -330,7 +330,9 @@ function M.squash_lines(first, last)
   if vim.bo[bufnr].modified then
     local choice = vim.fn.confirm("Buffer has unsaved changes. Save before squashing?", "&Yes\n&No\n&Cancel", 3)
     if choice == 1 then
-      local ok, err = pcall(vim.cmd, "write")
+      local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
+        vim.cmd("write")
+      end)
       if not ok then
         return notify("Failed to save buffer: " .. tostring(err), vim.log.levels.ERROR)
       end
@@ -346,7 +348,7 @@ function M.squash_lines(first, last)
   vim.async.run(function()
     local tmpdir = vim.fn.tempname()
     vim.fn.mkdir(tmpdir, "p")
-    local ok, err = pcall(squash, tmpdir, bufnr, filepath, root, relpath, first, last)
+    local ok, err = pcall(squash, tmpdir, bufnr, filepath, root, relpath, select)
     vim.fn.delete(tmpdir, "rf")
     busy = false
     if not ok then
@@ -355,9 +357,39 @@ function M.squash_lines(first, last)
   end)
 end
 
+--- Squash the given hunks into the parent change (`@-`).
+---
+--- `hunks` are buffer-side ranges in MiniDiff-hunk-specification form: only
+--- <buf_start> and <buf_count> are read (`buf_count = 0` marks a deletion point).
+--- They are a target hint: every hunk of this plugin's own diff overlapping one
+--- of the ranges moves whole, except pure insertions, picked line by line.
+--- A plain line range is a single hunk:
+--- `{ { buf_start = first, buf_count = last - first + 1 } }`.
+---
+--- The signature matches mini.diff's source `apply_hunks` callback, so a jj
+--- source can wire it directly:
+--- `apply_hunks = require("jj_squash_hunk").apply_hunks`.
+---@param bufnr integer Buffer to squash; 0 or nil means the current buffer.
+---@param hunks { buf_start: integer, buf_count: integer }[]
+function M.apply_hunks(bufnr, hunks)
+  if type(hunks) ~= "table" or #hunks == 0 then
+    return
+  end
+  if bufnr == nil or bufnr == 0 then
+    bufnr = vim.api.nvim_get_current_buf()
+  end
+  local ranges = {}
+  for _, h in ipairs(hunks) do
+    local from = math.max(h.buf_start, 1)
+    local to = h.buf_count > 0 and (h.buf_start + h.buf_count - 1) or from
+    ranges[#ranges + 1] = { from, to }
+  end
+  run_squash(bufnr, by_ranges(ranges))
+end
+
 --- Merge {opts} into the config table (reserved for future options; currently
 --- empty). The plugin registers no keymaps; map `:JJSquashHunk` or
---- `M.squash_lines()` wherever you like.
+--- `M.apply_hunks()` wherever you like.
 ---@param opts? table
 function M.setup(opts)
   config = vim.tbl_extend("force", config, opts or {})
