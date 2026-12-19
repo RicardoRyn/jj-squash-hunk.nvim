@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.5](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.4...v0.0.5) (2026-12-19)
+
+
+### Features
+
+* **api:** add mini.diff compatible apply_hunks ([1050e0c](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/1050e0c468cb17d8edfc5aa1212d84df36d45db1))
+
 ## [0.0.4](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.3...v0.0.4) (2026-12-16)
 
 
