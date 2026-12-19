@@ -5,7 +5,7 @@
 
 Squash the hunk under the cursor — or every hunk overlapping a visual selection — from the jj working change into its parent change. **Inserted lines** can be picked individually; **replacements** and **deletions** move as whole hunks.
 
-[demo](https://private-user-images.githubusercontent.com/87841757/749158279-05b073dd-1fa3-4ab7-af74-57e495e2345d.mov?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTc2NDcwMTYsIm5iZiI6MTc5NzY0NjcxNiwicGF0aCI6Ii84Nzg0MTc1Ny83NDkxNTgyNzktMDViMDczZGQtMWZhMy00YWI3LWFmNzQtNTdlNDk1ZTIzNDVkLm1vdj9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNjEyMTklMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjYxMjE5VDAyMTgzNlomWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPTM4MzU3MThhY2U4N2QzM2M2MTVjNzMxZmVlMmQyYmQ4NGY5NGFlNTQ2NGRmYjI3Yjk5MzJkMDhhMGNmZGQ4NDgmWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JnJlc3BvbnNlLWNvbnRlbnQtdHlwZT12aWRlbyUyRnF1aWNrdGltZSJ9.xJO3FqMwPqSeYUPVgHel-0TuEKFjiR96H8kT29D2O8w)
+[demo](https://private-user-images.githubusercontent.com/87841757/749339629-50404be3-a8c6-4a8c-ab91-6f18e1e746f3.mov?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTc2NzA2MDgsIm5iZiI6MTc5NzY3MDMwOCwicGF0aCI6Ii84Nzg0MTc1Ny83NDkzMzk2MjktNTA0MDRiZTMtYThjNi00YThjLWFiOTEtNmYxOGUxZTc0NmYzLm1vdj9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNjEyMTklMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjYxMjE5VDA4NTE0OFomWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPTljYzcwMzJhNGQxMDQ4NGI1MWYwN2U0MjBhZGE1YjMxYjdhMGFhNWFlZTgzOWY2MTBmNmM3NGExNjU1NTQ0NWYmWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JnJlc3BvbnNlLWNvbnRlbnQtdHlwZT12aWRlbyUyRnF1aWNrdGltZSJ9.Yhf2lH46TblwTCzyKz1tkAw27jScXV5CM2UXWE0UEfw)
 
 ## Why
 
@@ -24,8 +24,8 @@ jj has no staging area, so "I have reviewed this hunk" has nowhere to go. The ma
 
 ```lua
 vim.pack.add({ "https://github.com/RicardoRyn/jj-squash-hunk.nvim" })
-vim.keymap.set("n", "<leader>gs", "<cmd>JJSquashHunk<cr>", { desc = "Squash hunk" })
-vim.keymap.set("x", "<leader>gs", ":JJSquashHunk<cr>", { desc = "Squash selection" })
+vim.keymap.set("n", "<leader>ga", "<cmd>JJSquashHunk<cr>", { desc = "Squash hunk" })
+vim.keymap.set("x", "<leader>ga", ":JJSquashHunk<cr>", { desc = "Squash selection" })
 ```
 
 ### lazy.nvim
@@ -36,8 +36,8 @@ vim.keymap.set("x", "<leader>gs", ":JJSquashHunk<cr>", { desc = "Squash selectio
   lazy = true,
   cmd = "JJSquashHunk",
   keys = {
-    { "<leader>gs", "<cmd>JJSquashHunk<cr>", desc = "Squash hunk" },
-    { "<leader>gs", ":JJSquashHunk<cr>", mode = "x", desc = "Squash selection hunks" },
+    { "<leader>ga", "<cmd>JJSquashHunk<cr>", desc = "Squash hunk" },
+    { "<leader>ga", ":JJSquashHunk<cr>", mode = "x", desc = "Squash selection hunks" },
   },
   opts = {},
 }
@@ -59,7 +59,43 @@ require("jj_squash_hunk").setup({})
 | `:'<,'>JJSquashHunk` | squash every hunk overlapping the visual selection |
 | `:5,12JJSquashHunk`  | squash the hunks overlapping lines 5-12            |
 
-Lua API: `require('jj_squash_hunk').squash_lines(first, last)`.
+Lua API: `require('jj_squash_hunk').apply_hunks(bufnr, hunks)`.
+
+- `bufnr`: buffer to squash; `0` or `nil` means the current buffer.
+- `hunks`: buffer-side ranges — only `buf_start` and `buf_count` are read; `buf_count = 0` marks a deletion point.
+    A plain line range is a single entry: `{ { buf_start = first, buf_count = last - first + 1 } }`.
+    They are a target hint — every hunk of the plugin's own diff overlapping a range moves whole,
+    except pure insertions, which are picked line by line.
+
+```lua
+-- squash lines 5-12 of the current buffer
+require("jj_squash_hunk").apply_hunks(0, { { buf_start = 5, buf_count = 8 } })
+```
+
+### mini.diff integration
+
+<details>
+<summary>Click to show more</summary>
+
+The signature matches mini.diff's source `apply_hunks` callback, so a jj source wires it directly:
+
+```lua
+require("mini.diff").setup({
+  source = {
+    {
+      name = "jj",
+      attach = function(buf_id) ... end,
+      apply_hunks = require("jj_squash_hunk").apply_hunks,
+    },
+    require("mini.diff").gen_source.git(),
+  },
+  mappings = { apply = "<leader>ga" },
+})
+```
+
+With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`), visual selection and `.` repeat for free. The plugin has no dependency on mini.diff.
+
+</details>
 
 ## How it works
 
