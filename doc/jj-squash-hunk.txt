@@ -94,10 +94,10 @@ Lua API: `require("jj_squash_hunk").apply_hunks(bufnr, hunks)`.
 
 `bufnr` is the buffer to squash; `0` or `nil` means the current buffer.
 
-`hunks` is a list of buffer-side ranges `{ buf_start = <line>,
-buf_count = <count> }`. Only `buf_start` and `buf_count` are read;
-`buf_count = 0` marks a deletion point. A plain line range is a single entry:
-`{ { buf_start = first, buf_count = last - first + 1 } }`.
+`hunks` is a list of buffer-side ranges `{ buf_start = <line>, buf_count =
+<count> }`. Only `buf_start` and `buf_count` are read; `buf_count = 0` marks a
+deletion point. A plain line range is a single entry: `{ { buf_start = first,
+buf_count = last - first + 1 } }`.
 
 The ranges are a target hint: every hunk of the plugin's own diff overlapping
 a range moves whole, except pure insertions, which are picked line by line.
