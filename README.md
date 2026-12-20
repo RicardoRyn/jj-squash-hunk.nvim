@@ -116,4 +116,4 @@ With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`), vi
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)
