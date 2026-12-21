@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.6](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.5...v0.0.6) (2026-12-21)
+
+
+### Code Refactoring
+
+* **notify:** rename plugin title to jj-squash-hunk.nvim ([4ef9ffb](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/4ef9ffbe8f31634a98d1b4bec7816cac6d9b8868))
+
 ## [0.0.5](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.4...v0.0.5) (2026-12-19)
 
 
