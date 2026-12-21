@@ -6,7 +6,7 @@
 
 local M = {}
 
-local TITLE = "JJ Squash Hunk"
+local TITLE = "jj-squash-hunk.nvim"
 
 -- Reserved for future user-configurable options; currently empty.
 local config = {}
