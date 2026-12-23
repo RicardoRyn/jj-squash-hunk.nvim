@@ -243,8 +243,9 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, select)
     "os.exit(0)",
   }, script)
 
-  -- Captured before the squash: afterwards @- points to a rewritten commit and
-  -- jj.nvim's vdiff scratch buffer still carries the old id in its name.
+  -- Snapshot the parent's id so refresh_jj_diff_views can find jj.nvim's diff
+  -- scratch buffer. It is the change id, which a squash does not change; the
+  -- refresh re-resolves it anyway for divergent parents or a moved `@-`.
   local old_parent_id = resolve_rev_id("@-", root)
 
   local sq = run({

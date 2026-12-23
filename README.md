@@ -1,15 +1,15 @@
 # jj-squash-hunk.nvim
 
 > [!WARNING]
-> This plugin is in **alpha**, and APIs, configuration and behavior may change.
+> This plugin is in **alpha**, and APIs, configuration, and behavior may change.
 
 Squash the hunk under the cursor — or every hunk overlapping a visual selection — from the jj working change into its parent change. **Inserted lines** can be picked individually; **replacements** and **deletions** move as whole hunks.
 
-[demo](https://private-user-images.githubusercontent.com/87841757/749339629-50404be3-a8c6-4a8c-ab91-6f18e1e746f3.mov?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTc2NzA2MDgsIm5iZiI6MTc5NzY3MDMwOCwicGF0aCI6Ii84Nzg0MTc1Ny83NDkzMzk2MjktNTA0MDRiZTMtYThjNi00YThjLWFiOTEtNmYxOGUxZTc0NmYzLm1vdj9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNjEyMTklMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjYxMjE5VDA4NTE0OFomWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPTljYzcwMzJhNGQxMDQ4NGI1MWYwN2U0MjBhZGE1YjMxYjdhMGFhNWFlZTgzOWY2MTBmNmM3NGExNjU1NTQ0NWYmWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JnJlc3BvbnNlLWNvbnRlbnQtdHlwZT12aWRlbyUyRnF1aWNrdGltZSJ9.Yhf2lH46TblwTCzyKz1tkAw27jScXV5CM2UXWE0UEfw)
+[demo](https://private-user-images.githubusercontent.com/87841757/757326635-7796ea57-5b7d-4af9-b698-dc866d4443a6.mp4?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTgxMTc3MjIsIm5iZiI6MTc5ODExNzQyMiwicGF0aCI6Ii84Nzg0MTc1Ny83NTczMjY2MzUtNzc5NmVhNTctNWI3ZC00YWY5LWI2OTgtZGM4NjZkNDQ0M2E2Lm1wND9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNjEyMjQlMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjYxMjI0VDEzMDM0MlomWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPWMzMDFmYTQ0MWFjMzc3ZTI5NGJmZWU1YTVmZDA2OGY0ZDg0OGVkZjJkOWVjODc1ZTg2ZWI5ZDRmOTU2MWE4NTkmWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JnJlc3BvbnNlLWNvbnRlbnQtdHlwZT12aWRlbyUyRm1wNCJ9.uTjAqm1lq4usL4kFj6Yaf2BYNR1pv-5u8gsIv9DRzY4)
 
 ## Why
 
-jj has no staging area, so "I have reviewed this hunk" has nowhere to go. The manual answer is `jj squash -i`, picking the hunk in a diff editor, which costs several keystrokes per hunk. This plugin does it in one: the reviewed hunk moves into `@-`, the rest stays in `@` as work in progress.
+jj has no staging area, so "I have reviewed this hunk" has nowhere to go. The manual answer is `jj squash -i`, which requires picking the hunk in a diff editor and costs several keystrokes per hunk. This plugin does it in one: the reviewed hunk moves into `@-`, the rest stays in `@` as work in progress.
 
 ## Requirements
 
