@@ -93,7 +93,7 @@ require("mini.diff").setup({
 })
 ```
 
-With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`), visual selection and `.` repeat for free. The plugin has no dependency on mini.diff.
+With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`), visual selection and `.` repeat for free.
 
 </details>
 
