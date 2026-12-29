@@ -150,8 +150,9 @@ When you run `:JJSquashHunk`, the plugin:
 1. Checks for unsaved changes. If the buffer has unsaved changes, choose Yes
    to save and squash, No to squash the last saved version without saving, or
    Cancel to stop. jj always snapshots files from disk.
-2. Runs `jj squash -i --from @ --into @- -- <path>` asynchronously. Only the
-   current file's path and selected line ranges are sent to the diff editor.
+2. Runs `jj squash -i --from @ --into @- --use-destination-message -- <path>`
+   asynchronously. Only the current file's path and selected line ranges are
+   sent to the diff editor.
 3. A headless `nvim -l` process compares jj's `$left` (parent) and `$right`
    (working change) versions using `vim.text.diff()`. It takes selected lines
    of pure insertions and keeps replacements and deletions whole.
@@ -179,6 +180,26 @@ FAQ                                                       *jj-squash-hunk-faq*
   finish before starting another.
 - How do I undo a squash? Run `jj undo` immediately after the squash. This
   moves the hunk back from `@-` to `@` and restores the working copy.
+- What happens to commit descriptions? The parent keeps its description.
+  Squashing the last hunk empties `@` and jj abandons it.
+
+==============================================================================
+BENCHMARK                                           *jj-squash-hunk-benchmark*
+
+From the project root, run: >
+
+  nvim --clean -i NONE -l benchmarks/squash.lua          # 3 runs per size
+  nvim --clean -i NONE -l benchmarks/squash.lua 5 100000 # 5 runs at 100,000 lines
+<
+Each run creates a fresh temporary jj repo with two saved, snapshotted
+one-line replacements in an LF file. It runs `:JJSquashHunk` on the middle
+line, then verifies the parent received only that replacement and the working
+change and file stayed intact. Setup and verification are outside the timer.
+
+Compare the medians in milliseconds. `total` measures command invocation
+through completion. `max gap` is the longest interval between main-loop probes
+scheduled every 5 ms, an estimate of editor stalls that also includes
+scheduling delays. The benchmark runs without jj.nvim or user configuration.
 
 ==============================================================================
 LICENSE                                               *jj-squash-hunk-license*

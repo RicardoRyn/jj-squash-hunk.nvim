@@ -7,7 +7,7 @@ vim.fn.mkdir(tmp, "p")
 vim.env.JJ_CONFIG = tmp .. "/config.toml"
 vim.fn.writefile({ "user.name = 'Test'", "user.email = 'test@example.org'" }, vim.env.JJ_CONFIG)
 
-local function check(name, base, saved, ranges, expected, warning)
+local function check(name, base, saved, ranges, expected, warning, child_desc)
   local root = vim.fn.tempname()
   vim.fn.mkdir(root, "p")
   local function jj(...)
@@ -25,9 +25,16 @@ local function check(name, base, saved, ranges, expected, warning)
     vim.fn.writefile(base, file)
   end
   jj("commit", "-m", "Base")
-  vim.fn.writefile("unrelated change\n", root .. "/other.txt")
+  if not child_desc then
+    -- Keep an unrelated change in @ except in the #13 case, which needs the
+    -- squash to empty and abandon @ to trigger jj's description editor.
+    vim.fn.writefile("unrelated change\n", root .. "/other.txt")
+  end
   vim.fn.writefile(saved, file)
   jj("status")
+  if child_desc then
+    jj("describe", "-m", child_desc)
+  end
   vim.cmd.edit(vim.fn.fnameescape(file))
   local message, level
   local notify = vim.notify
@@ -47,6 +54,10 @@ local function check(name, base, saved, ranges, expected, warning)
   assert(jj("file", "show", "-r", "@-", "--", "other.txt") == "unchanged\n")
   assert(jj("file", "show", "-r", "@", "--", path) == saved)
   assert(table.concat(vim.fn.readfile(file, "b"), "\n") == saved)
+  if child_desc then
+    -- --use-destination-message keeps the parent's description (#13).
+    assert(vim.trim(jj("log", "--no-graph", "-r", "@-", "-T", "description")) == "Base")
+  end
 end
 
 local first = { { buf_start = 1, buf_count = 1 } }
@@ -60,6 +71,9 @@ check("new file", nil, "a\nb\nc\nd\ne\n", {
   { buf_start = 1, buf_count = 2 },
 }, "a\nb\nc\ne\n")
 check("missing final newline", "a\nb\nc", "A\nb\nC", first, "A\nb\nc")
+-- Squashing the last hunk empties @; with both commits described, jj would
+-- otherwise open an editor for the combined description and hang (#13).
+check("last hunk, both commits described", "a\n", "A\n", first, "A\n", false, "child description")
 
 -- Debug mode: off by default; logs events and keeps temp files when enabled.
 local log_file = vim.fs.joinpath(vim.fn.stdpath("log"), "jj-squash-hunk.log")

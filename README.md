@@ -104,7 +104,7 @@ With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`), vi
 ## How it works
 
 1. If the buffer has unsaved changes, a prompt offers **Yes** (save and squash), **No** (squash the last saved version without saving) and **Cancel** (do not squash). jj always snapshots files from disk.
-2. The plugin runs `jj squash -i --from @ --into @- -- <path>` asynchronously for the current file. It passes the file path and selected line ranges to a headless `nvim -l` diff editor.
+2. The plugin runs `jj squash -i --from @ --into @- --use-destination-message -- <path>` asynchronously for the current file. It passes the file path and selected line ranges to a headless `nvim -l` diff editor.
 3. That process compares jj's `$left` (parent) and `$right` (working change) versions with `vim.text.diff()`. It takes only the selected lines of pure insertions and keeps replacements and deletions whole.
 4. The diff editor writes the parent version with the selected changes directly to `$output`. If nothing matches, it cancels the squash. Otherwise jj moves the selected changes into `@-` and leaves the rest in `@`.
 5. The main Neovim process refreshes any matching jj.nvim diff view and reports the result.
@@ -117,6 +117,7 @@ With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`), vi
 - **Will squashing rewrite a CRLF file?** No. The plugin preserves the parent's line endings, so it doesn't rewrite the whole file.
 - **Why won't the command run?** The command only runs in file buffers, not in jj.nvim's revision views. If a squash is already running, wait for it to finish before starting another.
 - **How do I undo a squash?** Run `jj undo` immediately after the squash. This moves the hunk back from `@-` to `@` and restores the working copy.
+- **What happens to commit descriptions?** The parent keeps its description. Squashing the last hunk empties `@` and jj abandons it.
 
 ## Benchmark
 

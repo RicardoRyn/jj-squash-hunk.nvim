@@ -141,6 +141,7 @@ local function squash(request, bufnr, root, relpath, ranges)
     "@",
     "--into",
     "@-",
+    "--use-destination-message",
     "--config",
     "ui.diff-editor=[" .. table.concat({
       toml_str(vim.v.progpath),
