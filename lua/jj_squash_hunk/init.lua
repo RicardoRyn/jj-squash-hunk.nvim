@@ -32,93 +32,6 @@ local function toml_str(s)
   return '"' .. s:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
 end
 
-local function to_lf(s)
-  if not s:find("\r\n", 1, true) then
-    return s, "\n"
-  end
-  return (s:gsub("\r\n", "\n")), "\r\n"
-end
-
---- Split file content into lines, dropping only the final empty element
---- produced by the terminating newline.
-local function split_lines(content)
-  if content == "" then
-    return {}
-  end
-  local lines = vim.split(content, "\n", { plain = true })
-  if lines[#lines] == "" then
-    table.remove(lines)
-  end
-  return lines
-end
-
---- Select only the requested lines of insertions. Replacements and deletions
---- stay atomic; either line adjacent to a deletion can select it.
----@param ranges { [1]: integer, [2]: integer }[]
-local function by_ranges(ranges)
-  table.sort(ranges, function(a, b)
-    return a[1] < b[1]
-  end)
-  return function(indices, current_lines)
-    local selected = {}
-    for _, h in ipairs(indices) do
-      local oldstart, oldcount, newstart, newcount = unpack(h)
-      local first, last = newstart, newstart + newcount - 1
-      if newcount == 0 then
-        first, last = math.max(1, newstart), newstart + 1
-      end
-      for _, r in ipairs(ranges) do
-        if r[1] > last then
-          break
-        end
-        if r[2] >= first then
-          local from, to = newstart, newstart + newcount - 1
-          if oldcount == 0 then
-            from, to = math.max(first, r[1]), math.min(last, r[2])
-          end
-          local newlines = {}
-          for i = from, to do
-            newlines[#newlines + 1] = current_lines[i]
-          end
-          selected[#selected + 1] = { oldstart = oldstart, oldcount = oldcount, newlines = newlines }
-          if to == last or oldcount > 0 then
-            break
-          end
-          -- Skip lines already selected by an overlapping range.
-          first = to + 1
-        end
-      end
-    end
-    return selected
-  end
-end
-
---- parent_lines with only the selected hunks applied.
-local function apply_hunks(parent_lines, hunks)
-  local out = {}
-  local pos = 1
-  for _, h in ipairs(hunks) do
-    if h.oldcount == 0 then
-      for i = pos, h.oldstart do
-        out[#out + 1] = parent_lines[i]
-      end
-      pos = h.oldstart + 1
-    else
-      for i = pos, h.oldstart - 1 do
-        out[#out + 1] = parent_lines[i]
-      end
-      pos = h.oldstart + h.oldcount
-    end
-    for _, l in ipairs(h.newlines) do
-      out[#out + 1] = l
-    end
-  end
-  for i = pos, #parent_lines do
-    out[#out + 1] = parent_lines[i]
-  end
-  return out
-end
-
 --- Resolve a revision the same way jj.nvim does.
 local function resolve_rev_id(rev, root)
   local res = run({ "jj", "log", "--no-graph", "-r", rev, "-T", "if(divergent, commit_id, change_id)" }, { cwd = root })
@@ -141,7 +54,14 @@ local function refresh_jj_diff_views(old_parent_id, relpath, root, file_bufnr)
     local name = vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) or ""
     if name:sub(1, #prefix) == prefix and name:sub(#prefix + 1) == relpath then
       local show = run({ "jj", "file", "show", "-r", "@-", "--", relpath }, { cwd = root })
-      vim.api.nvim_buf_set_lines(buf, 0, -1, false, show.code == 0 and split_lines(to_lf(show.stdout)) or {})
+      if not vim.api.nvim_buf_is_valid(buf) then
+        return
+      end
+      local lines = show.code == 0 and vim.split(show.stdout, "\n", { plain = true }) or {}
+      if lines[#lines] == "" then
+        table.remove(lines)
+      end
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
       vim.bo[buf].modified = false
       local new_parent_id = resolve_rev_id("@-", root)
       if new_parent_id and new_parent_id ~= old_parent_id then
@@ -161,58 +81,10 @@ local function refresh_jj_diff_views(old_parent_id, relpath, root, file_bufnr)
   end
 end
 
---- Async body of the squash, run inside a vim.async task. `select` picks which
---- hunks to move into the parent.
-local function squash(tmpdir, bufnr, filepath, root, relpath, select)
-  local show = run({ "jj", "file", "show", "-r", "@-", "--", relpath }, { cwd = root, text = false })
-  if show.code ~= 0 and not show.stderr:match("No such path") then
-    return notify("jj file show failed:\n" .. vim.trim(show.stderr), vim.log.levels.ERROR)
-  end
-  local parent_raw = show.code == 0 and show.stdout or ""
-  -- jj can store LF while the working copy uses CRLF (working-copy.eol-conversion);
-  -- diffing the raw bytes would then mark every line as changed.
-  local parent_content, eol = to_lf(parent_raw)
-
-  -- Read the file from disk so the squash matches exactly what jj will snapshot.
-  -- If the user declined to save, pending buffer edits are deliberately excluded.
-  local fh = io.open(filepath, "rb")
-  if not fh then
-    return notify("Cannot read file: " .. filepath, vim.log.levels.ERROR)
-  end
-  local current_content = to_lf(fh:read("*a") or "")
-  fh:close()
-
-  local hunks = vim.text.diff(parent_content, current_content, { result_type = "indices", ctxlen = 0 })
-  if type(hunks) ~= "table" then
-    return notify("Failed to compute diff.", vim.log.levels.ERROR)
-  end
-  if #hunks == 0 then
-    return notify("No changes between the parent change and this file.", vim.log.levels.WARN)
-  end
-
-  local selected = select(hunks, split_lines(current_content))
-  if #selected == 0 then
-    return notify("No changed hunk under the cursor.", vim.log.levels.WARN)
-  end
-
-  -- Prepared content: parent with only the selected hunks applied, in the
-  -- parent's own line endings. writefile() writes a Lua string as a blob, so the
-  -- bytes land unmodified.
-  local prepared = tmpdir .. "/prepared"
-  local prepared_lines = apply_hunks(split_lines(parent_content), selected)
-  vim.fn.writefile(#prepared_lines > 0 and (table.concat(prepared_lines, eol) .. eol) or "", prepared)
-
-  -- One-shot diff editor: headless nvim copies the prepared file into $output.
-  -- arg[1..3] are $left/$right/$output; jj passes arg[4]/arg[5] through verbatim.
-  -- diff-editor.lua does only ONE thing: copy the prepare file to output/<relpath>.
-  -- jj made two more comparisons at last: diff(left, output) and diff(output, right).
-  local script = tmpdir .. "/diff-editor.lua"
-  vim.fn.writefile({
-    'local dest = arg[3] .. "/" .. arg[5]',
-    'vim.fn.mkdir(vim.fn.fnamemodify(dest, ":h"), "p")',
-    "assert(vim.uv.fs_copyfile(arg[4], dest))",
-    "os.exit(0)",
-  }, script)
+local function squash(request, bufnr, root, relpath, ranges)
+  local script = assert(vim.api.nvim_get_runtime_file("lua/jj_squash_hunk/diff-editor.lua", false)[1])
+  -- Keep arbitrary paths and large range lists out of jj's argument templates.
+  vim.fn.writefile({ vim.json.encode({ path = relpath, ranges = ranges }) }, request)
 
   -- Only jj.nvim revision buffers for this path need the pre-squash parent ID.
   local old_parent_id
@@ -239,8 +111,7 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, select)
       '"$left"',
       '"$right"',
       '"$output"',
-      toml_str(prepared),
-      toml_str(relpath),
+      toml_str(request),
     }, ",") .. "]",
     "--config",
     "ui.diff-instructions=false",
@@ -248,35 +119,29 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, select)
     relpath,
   }, { cwd = root })
 
+  local result = {}
+  local response = request .. ".result"
+  if vim.fn.filereadable(response) == 1 then
+    result = vim.json.decode(vim.fn.readfile(response)[1])
+  end
   if sq.code ~= 0 then
+    if result.warning then
+      return notify(result.warning, vim.log.levels.WARN)
+    end
+    if sq.stderr:find("No changes selected", 1, true) then
+      return notify("No changes between the parent change and this file.", vim.log.levels.WARN)
+    end
     return notify("jj squash failed:\n" .. vim.trim(sq.stderr), vim.log.levels.ERROR)
   end
 
   refresh_jj_diff_views(old_parent_id, relpath, root, bufnr)
-
-  local nlines, nhunks = 0, 0
-  for _, h in ipairs(selected) do
-    if h.oldcount == 0 then
-      nlines = nlines + #h.newlines
-    else
-      nhunks = nhunks + 1
-    end
-  end
-  local parts = {}
-  if nlines > 0 then
-    parts[#parts + 1] = string.format("%d line(s)", nlines)
-  end
-  if nhunks > 0 then
-    parts[#parts + 1] = string.format("%d hunk(s)", nhunks)
-  end
-  notify(string.format("Squashed %s of %s into the parent change.", table.concat(parts, " + "), relpath))
+  local summary = result.summary or "changes"
+  notify(string.format("Squashed %s of %s into the parent change.", summary, relpath))
 end
 
---- Shared prelude: validate the buffer, resolve paths, handle unsaved changes,
---- then run `squash` asynchronously with the given hunk selector.
 ---@param bufnr integer
----@param select fun(indices: integer[][], current_lines: string[]): table[]
-local function run_squash(bufnr, select)
+---@param ranges integer[][]
+local function run_squash(bufnr, ranges)
   if busy then
     return notify("A squash is already in progress.", vim.log.levels.WARN)
   end
@@ -321,10 +186,10 @@ local function run_squash(bufnr, select)
   -- snapshotted above, so the user may keep editing or switch windows meanwhile.
   busy = true
   vim.async.run(function()
-    local tmpdir = vim.fn.tempname()
-    vim.fn.mkdir(tmpdir, "p")
-    local ok, err = pcall(squash, tmpdir, bufnr, filepath, root, relpath, select)
-    vim.fn.delete(tmpdir, "rf")
+    local request = vim.fn.tempname()
+    local ok, err = pcall(squash, request, bufnr, root, relpath, ranges)
+    vim.fn.delete(request)
+    vim.fn.delete(request .. ".result")
     busy = false
     if not ok then
       notify("Squash failed:\n" .. tostring(err), vim.log.levels.ERROR)
@@ -359,7 +224,7 @@ function M.apply_hunks(bufnr, hunks)
     local to = h.buf_count > 0 and (h.buf_start + h.buf_count - 1) or from
     ranges[#ranges + 1] = { from, to }
   end
-  run_squash(bufnr, by_ranges(ranges))
+  run_squash(bufnr, ranges)
 end
 
 --- Merge {opts} into the config table (reserved for future options; currently

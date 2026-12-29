@@ -137,17 +137,15 @@ When you run `:JJSquashHunk`, the plugin:
 1. Checks for unsaved changes. If the buffer has unsaved changes, choose Yes
    to save and squash, No to squash the last saved version without saving, or
    Cancel to stop. jj always snapshots files from disk.
-2. Reads the parent version with `jj file show -r @-` and compares it with
-   the saved file using `vim.text.diff()`. No diff text is parsed.
-3. Splits pure insertions into single-line hunks. It applies the hunks that
-   overlap the cursor line or selection to the parent version to prepare the
-   new contents of `@-`.
-4. Runs `jj squash -i --from @ --into @- -- <path>` with a one-shot diff
-   editor. A headless `nvim -l` script copies the prepared content into
-   `$output`. What lands in `$output` is squashed. The rest stays in `@`.
-   Only the current buffer's path is passed, so a squash touches one file.
-5. Reports the result in a notification. The whole process runs
-   asynchronously with `vim.async`, so Neovim stays responsive while jj works.
+2. Runs `jj squash -i --from @ --into @- -- <path>` asynchronously. Only the
+   current file's path and selected line ranges are sent to the diff editor.
+3. A headless `nvim -l` process compares jj's `$left` (parent) and `$right`
+   (working change) versions using `vim.text.diff()`. It takes selected lines
+   of pure insertions and keeps replacements and deletions whole.
+4. The diff editor writes the parent with the selected changes directly to
+   `$output`. If nothing matches, it cancels the squash. Otherwise jj moves
+   the selected changes into `@-` and leaves the rest in `@`.
+5. Neovim refreshes matching jj.nvim diff views and reports the result.
 
 ==============================================================================
 FAQ                                                       *jj-squash-hunk-faq*

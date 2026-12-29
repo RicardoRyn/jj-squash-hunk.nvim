@@ -98,10 +98,10 @@ With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`), vi
 ## How it works
 
 1. If the buffer has unsaved changes, a prompt offers **Yes** (save and squash), **No** (squash the last saved version without saving) and **Cancel** (do not squash). jj always snapshots files from disk.
-2. The parent version is read with `jj file show -r @-` and diffed against the current content with `vim.text.diff()`, so no diff text is parsed.
-3. Pure insertions are split into single-line hunks; the hunks overlapping the cursor line or selection are applied to the parent version, which yields the content `@-` should end up with.
-4. `jj squash -i --from @ --into @- -- <path>` runs with a one-shot diff editor — a headless `nvim -l` script that copies the prepared content into `$output`. What lands in `$output` is squashed; the rest stays in `@`. Only the current buffer's path is passed, so a squash always touches one file.
-5. The whole flow runs asynchronously (`vim.async`): the editor stays responsive while jj works, and the result arrives as a notification.
+2. The plugin runs `jj squash -i --from @ --into @- -- <path>` asynchronously for the current file. It passes the file path and selected line ranges to a headless `nvim -l` diff editor.
+3. That process compares jj's `$left` (parent) and `$right` (working change) versions with `vim.text.diff()`. It takes only the selected lines of pure insertions and keeps replacements and deletions whole.
+4. The diff editor writes the parent version with the selected changes directly to `$output`. If nothing matches, it cancels the squash. Otherwise jj moves the selected changes into `@-` and leaves the rest in `@`.
+5. The main Neovim process refreshes any matching jj.nvim diff view and reports the result.
 
 ## FAQ
 
