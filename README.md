@@ -114,6 +114,19 @@ With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`), vi
 - **Why won't the command run?** The command only runs in file buffers, not in jj.nvim's revision views. If a squash is already running, wait for it to finish before starting another.
 - **How do I undo a squash?** Run `jj undo` immediately after the squash. This moves the hunk back from `@-` to `@` and restores the working copy.
 
+## Benchmark
+
+From the project root, run:
+
+```sh
+nvim --clean -i NONE -l benchmarks/squash.lua          # 3 runs per size
+nvim --clean -i NONE -l benchmarks/squash.lua 5 100000 # 5 runs at 100,000 lines
+```
+
+Each run creates a fresh temporary jj repo with two saved, snapshotted one-line replacements in an LF file. It runs `:JJSquashHunk` on the middle line, then verifies the parent received only that replacement and the working change and file stayed intact. Setup and verification are outside the timer.
+
+Compare the medians in milliseconds. `total` measures command invocation through completion. `max gap` is the longest interval between main-loop probes scheduled every 5 ms, an estimate of editor stalls that also includes scheduling delays. The benchmark runs without jj.nvim or user configuration.
+
 ## License
 
 [MITNC-1.1](LICENSE)
