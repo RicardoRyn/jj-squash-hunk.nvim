@@ -8,9 +8,17 @@ end
 vim.g.loaded_jj_squash_hunk = true
 
 vim.api.nvim_create_user_command("JJSquashHunk", function(opts)
-  -- A line range is a single hunk-shaped range.
+  local first, last = opts.line1, opts.line2
+  local mode = vim.fn.mode()
+  -- <cmd> keeps Visual mode active without passing an Ex range.
+  if opts.range == 0 and (mode == "v" or mode == "V" or mode == "\22") then
+    local anchor, cursor = vim.fn.line("v"), vim.fn.line(".")
+    first, last = math.min(anchor, cursor), math.max(anchor, cursor)
+    vim.cmd.normal({ args = { vim.keycode("<Esc>") }, bang = true })
+  end
+
   require("jj_squash_hunk").apply_hunks(0, {
-    { buf_start = opts.line1, buf_count = opts.line2 - opts.line1 + 1 },
+    { buf_start = first, buf_count = last - first + 1 },
   })
 end, {
   range = true,

@@ -24,8 +24,7 @@ jj has no staging area, so "I have reviewed this hunk" has nowhere to go. The ma
 
 ```lua
 vim.pack.add({ "https://github.com/RicardoRyn/jj-squash-hunk.nvim" })
-vim.keymap.set("n", "<leader>ga", "<cmd>JJSquashHunk<cr>", { desc = "Squash hunk" })
-vim.keymap.set("x", "<leader>ga", ":JJSquashHunk<cr>", { desc = "Squash selection" })
+vim.keymap.set({ "n", "x" }, "<leader>ga", "<cmd>JJSquashHunk<cr>", { desc = "Squash hunk" })
 ```
 
 ### lazy.nvim
@@ -36,8 +35,7 @@ vim.keymap.set("x", "<leader>ga", ":JJSquashHunk<cr>", { desc = "Squash selectio
   lazy = true,
   cmd = "JJSquashHunk",
   keys = {
-    { "<leader>ga", "<cmd>JJSquashHunk<cr>", desc = "Squash hunk" },
-    { "<leader>ga", ":JJSquashHunk<cr>", mode = "x", desc = "Squash selection hunks" },
+    { "<leader>ga", "<cmd>JJSquashHunk<cr>", mode = { "n", "x" }, desc = "Squash hunk" },
   },
   opts = {},
 }
