@@ -3,14 +3,11 @@
 ==============================================================================
 WARNING                                               *jj-squash-hunk-warning*
 
-This plugin is in alpha. APIs, configuration and behavior may change.
+This plugin is in alpha, and APIs, configuration, and behavior may change.
 
-jj-squash-hunk.nvim moves changes from the jj working change into its parent.
-
-- Squash the hunk under the cursor or every hunk overlapping a Visual
-  selection.
-- Pick inserted lines individually. Replacements and deletions move as whole
-  hunks.
+Squash the hunk under the cursor (or every hunk overlapping a visual
+selection) from the jj working change into its parent change. Inserted lines
+can be picked individually; replacements and deletions move as whole hunks.
 
 ==============================================================================
 CONTENTS                                             *jj-squash-hunk-contents*
@@ -24,25 +21,25 @@ CONTENTS                                             *jj-squash-hunk-contents*
   mini.diff integration..............................|jj-squash-hunk-minidiff|
   How it works...................................|jj-squash-hunk-how-it-works|
   FAQ.....................................................|jj-squash-hunk-faq|
+  Benchmark.........................................|jj-squash-hunk-benchmark|
   License.............................................|jj-squash-hunk-license|
 
 ==============================================================================
 WHY                                                       *jj-squash-hunk-why*
 
-jj has no staging area, so "I have reviewed this hunk" has nowhere to go. You
-can run `jj squash -i` and pick the hunk in a diff editor, but that takes
-several keystrokes per hunk. With this plugin, one mapping moves the reviewed
-hunk into `@-` and leaves the rest in `@` as work in progress.
+jj has no staging area, so "I have reviewed this hunk" has nowhere to go. The
+manual answer is `jj squash -i`, which requires picking the hunk in a diff
+editor and costs several keystrokes per hunk. This plugin does it in one: the
+reviewed hunk moves into `@-`, the rest stays in `@` as work in progress.
 
 ==============================================================================
 REQUIREMENTS                                     *jj-squash-hunk-requirements*
 
-- macOS or Linux. Windows is untested but expected to work because the diff
-  editor is a headless `nvim -l` script with no shell dependency.
-- Neovim 0.13+ with `vim.async`, `vim.text.diff` and `vim.fs.relpath`
+- macOS, Linux and Windows are supported.
+- Neovim >= 0.13 (`vim.async`, `vim.text.diff`, `vim.fs.relpath`)
 - `jj` on `$PATH`
-- Optional: jj.nvim. The plugin refreshes open `jj://` diff buffers in place
-  after a squash.
+- Optional: jj.nvim; its open `jj://` diff buffers are refreshed in place
+  after a squash
 
 ==============================================================================
 INSTALL                                               *jj-squash-hunk-install*
@@ -92,28 +89,23 @@ contents are never logged.
 ==============================================================================
 USAGE                                                   *jj-squash-hunk-usage*
 
-The installation examples above map `<leader>ga` to `:JJSquashHunk` in Normal
-and Visual mode. The plugin defines no mappings by default.
-
-- `:JJSquashHunk` - Squash the hunk under the cursor into `@-`.
-- `:'<,'>JJSquashHunk` - Squash every hunk overlapping the Visual selection.
-- `:5,12JJSquashHunk` - Squash every hunk overlapping lines 5 through 12.
+- `:JJSquashHunk` - squash the hunk under the cursor into `@-`.
+- `:'<,'>JJSquashHunk` - squash every hunk overlapping the visual selection.
+- `:5,12JJSquashHunk` - squash the hunks overlapping lines 5-12.
 
                            *jj-squash-hunk-lua* *jj_squash_hunk.apply_hunks()*
 Lua API: `require("jj_squash_hunk").apply_hunks(bufnr, hunks)`.
 
-`bufnr` is the buffer to squash; `0` or `nil` means the current buffer.
+- `bufnr`: buffer to squash; `0` or `nil` means the current buffer.
+- `hunks`: buffer-side ranges: only `buf_start` and `buf_count` are read;
+  `buf_count = 0` marks a deletion point. A plain line range is a single
+  entry: `{ { buf_start = first, buf_count = last - first + 1 } }`. They are
+  a target hint: every hunk of the plugin's own diff overlapping a range moves
+  whole, except pure insertions, which are picked line by line.
 
-`hunks` is a list of buffer-side ranges `{ buf_start = <line>, buf_count =
-<count> }`. Only `buf_start` and `buf_count` are read; `buf_count = 0` marks a
-deletion point. A plain line range is a single entry: `{ { buf_start = first,
-buf_count = last - first + 1 } }`.
+Squash lines 5-12 of the current buffer: >
 
-The ranges are a target hint: every hunk of the plugin's own diff overlapping
-a range moves whole, except pure insertions, which are picked line by line.
-
-Squash lines 5 through 12 of the current buffer: >
-
+  -- squash lines 5-12 of the current buffer
   require("jj_squash_hunk").apply_hunks(0, {
     { buf_start = 5, buf_count = 8 },
   })
@@ -122,8 +114,8 @@ Squash lines 5 through 12 of the current buffer: >
 ==============================================================================
 MINI.DIFF INTEGRATION                                *jj-squash-hunk-minidiff*
 
-`apply_hunks()` matches mini.diff's source `apply_hunks` callback, so a jj
-source can wire it directly: >
+The signature matches mini.diff's source `apply_hunks` callback, so a jj
+source wires it directly: >
 
   require("mini.diff").setup({
     source = {
@@ -137,42 +129,41 @@ source can wire it directly: >
     mappings = { apply = "<leader>ga" },
   })
 <
-With `mappings.apply` set, mini.diff maps it in Normal, Visual and
-Operator-pending mode. `<leader>ga` followed by a motion or a textobject (for
-example `gh` for the hunk under the cursor) applies those hunks, and `.`
-repeats the last apply. The plugin has no dependency on mini.diff.
+With `mappings.apply` set you get mini.diff's operator form (`<leader>gagh`),
+visual selection and `.` repeat for free.
 
 ==============================================================================
 HOW IT WORKS                                     *jj-squash-hunk-how-it-works*
 
-When you run `:JJSquashHunk`, the plugin:
-
-1. Checks for unsaved changes. If the buffer has unsaved changes, choose Yes
-   to save and squash, No to squash the last saved version without saving, or
-   Cancel to stop. jj always snapshots files from disk.
-2. Runs `jj squash -i --from @ --into @- --use-destination-message -- <path>`
-   asynchronously. Only the current file's path and selected line ranges are
-   sent to the diff editor.
-3. A headless `nvim -l` process compares jj's `$left` (parent) and `$right`
-   (working change) versions using `vim.text.diff()`. It takes selected lines
-   of pure insertions and keeps replacements and deletions whole.
-4. The diff editor writes the parent with the selected changes directly to
-   `$output`. If nothing matches, it cancels the squash. Otherwise jj moves
-   the selected changes into `@-` and leaves the rest in `@`.
-5. Neovim refreshes matching jj.nvim diff views and reports the result.
+1. If the buffer has unsaved changes, a prompt offers Yes (save and squash),
+   No (squash the last saved version without saving) and Cancel (do not
+   squash). jj always snapshots files from disk.
+2. The plugin runs
+   `jj squash -i --from @ --into @- --use-destination-message -- <path>`
+   asynchronously for the current file. It passes the file path and selected
+   line ranges to a headless `nvim -l` diff editor.
+3. That process compares jj's `$left` (parent) and `$right` (working change)
+   versions with `vim.text.diff()`. It takes only the selected lines of pure
+   insertions and keeps replacements and deletions whole.
+4. The diff editor writes the parent version with the selected changes
+   directly to `$output`. If nothing matches, it cancels the squash. Otherwise
+   jj moves the selected changes into `@-` and leaves the rest in `@`.
+5. The main Neovim process refreshes any matching jj.nvim diff view and
+   reports the result.
 
 ==============================================================================
 FAQ                                                       *jj-squash-hunk-faq*
 
 - Can I squash individual lines? Yes, for pure insertions. Replacements and
-  deletions move as whole hunks because the old and new lines don't map one
-  to one. An insertion directly next to a replacement moves with it.
+  deletions move as whole hunks because the old and new lines don't map one to
+  one. An insertion directly next to a replacement moves with it.
 - What if I added the file in `@`? The plugin treats the missing parent
   version as empty, so the entire file counts as one insertion. Squashing
   selected lines creates the file in `@-` with just those lines. The remaining
   lines stay in `@`, and you can still select them individually.
-- How do I select a deletion if the lines are gone? Select the line just
-  before or after the deleted range. Either line selects the entire deletion.
+- How do I select a deletion if the lines are gone? Select the line
+  immediately before or after the deleted range. Either line selects the
+  entire deletion hunk.
 - Will squashing rewrite a CRLF file? No. The plugin preserves the parent's
   line endings, so it doesn't rewrite the whole file.
 - Why won't the command run? The command only runs in file buffers, not in

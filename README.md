@@ -13,10 +13,10 @@ jj has no staging area, so "I have reviewed this hunk" has nowhere to go. The ma
 
 ## Requirements
 
-- MacOS or Linux. Windows is untested: the diff editor is a headless `nvim -l` script with no shell dependency, so it is expected to work.
+- macOS, Linux and Windows are supported.
 - Neovim >= 0.13 (`vim.async`, `vim.text.diff`, `vim.fs.relpath`)
 - [`jj`](https://jj-vcs.github.io/jj/latest/) on `$PATH`
-- optional: [jj.nvim](https://github.com/NicolasGB/jj.nvim) — its open `jj://` diff buffers are refreshed in place after a squash
+- Optional: [jj.nvim](https://github.com/NicolasGB/jj.nvim) — its open `jj://` diff buffers are refreshed in place after a squash
 
 ## Install
 
@@ -67,9 +67,9 @@ Lua API: `require('jj_squash_hunk').apply_hunks(bufnr, hunks)`.
 
 - `bufnr`: buffer to squash; `0` or `nil` means the current buffer.
 - `hunks`: buffer-side ranges — only `buf_start` and `buf_count` are read; `buf_count = 0` marks a deletion point.
-    A plain line range is a single entry: `{ { buf_start = first, buf_count = last - first + 1 } }`.
-    They are a target hint — every hunk of the plugin's own diff overlapping a range moves whole,
-    except pure insertions, which are picked line by line.
+  A plain line range is a single entry: `{ { buf_start = first, buf_count = last - first + 1 } }`.
+  They are a target hint — every hunk of the plugin's own diff overlapping a range moves whole,
+  except pure insertions, which are picked line by line.
 
 ```lua
 -- squash lines 5-12 of the current buffer
