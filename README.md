@@ -43,11 +43,17 @@ vim.keymap.set({ "n", "x" }, "<leader>ga", "<cmd>JJSquashHunk<cr>", { desc = "Sq
 
 ## Configuration
 
-There are no user-configurable options yet. `setup({})` is accepted and reserved for future options:
-
 ```lua
-require("jj_squash_hunk").setup({})
+require("jj_squash_hunk").setup({
+  -- Append diagnostics to stdpath("log")/jj-squash-hunk.log and keep each
+  -- squash's request/result temp files. Default: false.
+  debug = false,
+})
 ```
+
+### Debugging
+
+Enable `debug` and reproduce the problem. The log records validation failures, the save-prompt choice, the full `jj` argv (including `--config`), jj's exit code/stdout/stderr, diff-view refresh progress and every notification. The first debug call also logs the OS, Neovim and jj versions and `progpath`. File contents are never logged.
 
 ## Usage
 

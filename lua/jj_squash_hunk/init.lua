@@ -8,22 +8,59 @@ local M = {}
 
 local TITLE = "jj-squash-hunk.nvim"
 
--- Reserved for future user-configurable options; currently empty.
+---@class jj_squash_hunk.Config
+---@field debug? boolean Log diagnostics and keep temp files. Default false.
 local config = {}
+
+local log_path = vim.fs.joinpath(vim.fn.stdpath("log"), "jj-squash-hunk.log")
+
+local function log(msg)
+  if not config.debug then
+    return
+  end
+  pcall(function()
+    vim.fn.mkdir(vim.fs.dirname(log_path), "p")
+    vim.fn.writefile({ os.date("%Y-%m-%d %H:%M:%S ") .. msg }, log_path, "a")
+  end)
+end
+
+local env_logged = false
+
+-- One blocking `jj --version` per session, only in debug mode.
+local function log_env()
+  if env_logged or not config.debug then
+    return
+  end
+  env_logged = true
+  local ok, res = pcall(function()
+    return vim.system({ "jj", "--version" }, { text = true }):wait()
+  end)
+  log(string.format(
+    "env os=%s nvim=%s jj=%s progpath=%s log=%s",
+    vim.uv.os_uname().sysname,
+    tostring(vim.version()),
+    ok and vim.trim(res.stdout) or "unavailable",
+    vim.v.progpath,
+    log_path
+  ))
+end
 
 local busy = false
 
 local function notify(msg, level)
+  log("notify " .. msg)
   vim.notify(msg, level or vim.log.levels.INFO, { title = TITLE })
 end
 
 --- Run a subprocess without blocking the editor. Must be called inside a
 --- vim.async task (nvim >= 0.13).
 local function run(cmd, opts)
+  log("run " .. vim.json.encode(cmd))
   local result = vim.async.await(3, vim.system, cmd, vim.tbl_extend("keep", opts or {}, { text = true }))
   -- vim.system's callback resumes us in a fast event context;
   -- hop back to the main loop so API calls are legal.
   vim.async.await(vim.schedule)
+  log("exit code=" .. result.code)
   return result
 end
 
@@ -83,6 +120,7 @@ end
 
 local function squash(request, bufnr, root, relpath, ranges)
   local script = assert(vim.api.nvim_get_runtime_file("lua/jj_squash_hunk/diff-editor.lua", false)[1])
+  log(string.format("squash %s ranges=%s request=%s", relpath, vim.json.encode(ranges), request))
   -- Keep arbitrary paths and large range lists out of jj's argument templates.
   vim.fn.writefile({ vim.json.encode({ path = relpath, ranges = ranges }) }, request)
 
@@ -118,6 +156,7 @@ local function squash(request, bufnr, root, relpath, ranges)
     "--",
     relpath,
   }, { cwd = root })
+  log("jj squash stdout=" .. vim.json.encode(sq.stdout or "") .. " stderr=" .. vim.json.encode(sq.stderr or ""))
 
   local result = {}
   local response = request .. ".result"
@@ -134,7 +173,9 @@ local function squash(request, bufnr, root, relpath, ranges)
     return notify("jj squash failed:\n" .. vim.trim(sq.stderr), vim.log.levels.ERROR)
   end
 
+  log("refresh jj diff views")
   refresh_jj_diff_views(old_parent_id, relpath, root, bufnr)
+  log("refresh done")
   local summary = result.summary or "changes"
   notify(string.format("Squashed %s of %s into the parent change.", summary, relpath))
 end
@@ -142,10 +183,12 @@ end
 ---@param bufnr integer
 ---@param ranges integer[][]
 local function run_squash(bufnr, ranges)
+  log_env()
   if busy then
     return notify("A squash is already in progress.", vim.log.levels.WARN)
   end
   local bufname = vim.api.nvim_buf_get_name(bufnr)
+  log("apply " .. bufname)
   -- The URI-scheme check catches virtual buffers like jj.nvim's `jj://<id>/<path>`
   -- revision views, which deliberately use buftype="".
   if bufname == "" or vim.bo[bufnr].buftype ~= "" or bufname:match("^%w[%w+-.]*://") then
@@ -168,7 +211,9 @@ local function run_squash(bufnr, ranges)
   -- jj snapshots the file on disk. Saving includes pending buffer edits in the
   -- squash; declining keeps them in the buffer and squashes the saved version.
   if vim.bo[bufnr].modified then
+    log("buffer modified: prompting to save")
     local choice = vim.fn.confirm("Buffer has unsaved changes. Save before squashing?", "&Yes\n&No\n&Cancel", 3)
+    log("save prompt choice=" .. choice)
     if choice == 1 then
       local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
         vim.cmd("write")
@@ -188,8 +233,12 @@ local function run_squash(bufnr, ranges)
   vim.async.run(function()
     local request = vim.fn.tempname()
     local ok, err = pcall(squash, request, bufnr, root, relpath, ranges)
-    vim.fn.delete(request)
-    vim.fn.delete(request .. ".result")
+    if config.debug then
+      log("kept request/result " .. request)
+    else
+      vim.fn.delete(request)
+      vim.fn.delete(request .. ".result")
+    end
     busy = false
     if not ok then
       notify("Squash failed:\n" .. tostring(err), vim.log.levels.ERROR)
@@ -227,10 +276,14 @@ function M.apply_hunks(bufnr, hunks)
   run_squash(bufnr, ranges)
 end
 
---- Merge {opts} into the config table (reserved for future options; currently
---- empty). The plugin registers no keymaps; map `:JJSquashHunk` or
---- `M.apply_hunks()` wherever you like.
----@param opts? table
+--- Merge {opts} into the config table.
+---
+--- `debug = true` appends timestamped diagnostics to
+--- `stdpath("log")/jj-squash-hunk.log`: validation failures, the save-prompt
+--- choice, the full jj argv, exit code/stdout/stderr, refresh progress and
+--- every notification. It also keeps each squash's request/result temp files.
+--- File contents are never logged. Default false.
+---@param opts? jj_squash_hunk.Config
 function M.setup(opts)
   config = vim.tbl_extend("force", config, opts or {})
 end

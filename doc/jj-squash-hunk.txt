@@ -19,6 +19,7 @@ CONTENTS                                             *jj-squash-hunk-contents*
   Requirements...................................|jj-squash-hunk-requirements|
   Install.............................................|jj-squash-hunk-install|
   Configuration.................................|jj-squash-hunk-configuration|
+  Debugging.........................................|jj-squash-hunk-debugging|
   Usage.................................................|jj-squash-hunk-usage|
   mini.diff integration..............................|jj-squash-hunk-minidiff|
   How it works...................................|jj-squash-hunk-how-it-works|
@@ -70,11 +71,23 @@ lazy.nvim: >
 ==============================================================================
 CONFIGURATION           *jj-squash-hunk-config* *jj-squash-hunk-configuration*
                                                       *jj_squash_hunk.setup()*
-There are no user-configurable options yet. The plugin accepts `setup({})` and
-reserves it for future options: >
+One option is available: >
 
-  require("jj_squash_hunk").setup({})
+  require("jj_squash_hunk").setup({
+    -- Append diagnostics to stdpath("log")/jj-squash-hunk.log and keep
+    -- each squash's request/result temp files. Default: false.
+    debug = false,
+  })
 <
+
+==============================================================================
+DEBUGGING                                           *jj-squash-hunk-debugging*
+
+Enable `debug` and reproduce the problem. The log records validation failures,
+the save-prompt choice, the full `jj` argv (including `--config`), jj's exit
+code/stdout/stderr, diff-view refresh progress and every notification. The
+first debug call also logs the OS, Neovim and jj versions and `progpath`. File
+contents are never logged.
 
 ==============================================================================
 USAGE                                                   *jj-squash-hunk-usage*

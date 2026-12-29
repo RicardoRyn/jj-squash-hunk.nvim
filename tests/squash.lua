@@ -60,3 +60,33 @@ check("new file", nil, "a\nb\nc\nd\ne\n", {
   { buf_start = 1, buf_count = 2 },
 }, "a\nb\nc\ne\n")
 check("missing final newline", "a\nb\nc", "A\nb\nC", first, "A\nb\nc")
+
+-- Debug mode: off by default; logs events and keeps temp files when enabled.
+local log_file = vim.fs.joinpath(vim.fn.stdpath("log"), "jj-squash-hunk.log")
+local backup = log_file .. ".test-backup"
+local had_log = vim.fn.filereadable(log_file) == 1
+if had_log then
+  assert(vim.fn.rename(log_file, backup) == 0)
+end
+
+check("debug off", "a\n", "A\n", first, "A\n")
+assert(vim.fn.filereadable(log_file) == 0, "debug off must not write a log")
+
+plugin.setup({ debug = true })
+check("debug on", "a\n", "A\n", first, "A\n")
+local content = table.concat(vim.fn.readfile(log_file), "\n")
+assert(content:find("env ", 1, true), "missing environment line")
+assert(content:find("jj squash", 1, true), "missing squash event")
+assert(content:find("stderr=", 1, true), "missing jj result")
+local kept = content:match("kept request/result ([^\n]+)")
+assert(kept, "missing kept temp file path")
+assert(vim.fn.filereadable(kept) == 1, "request file was not kept")
+assert(vim.fn.filereadable(kept .. ".result") == 1, "result file was not kept")
+vim.fn.delete(kept)
+vim.fn.delete(kept .. ".result")
+plugin.setup({ debug = false })
+vim.fn.delete(log_file)
+if had_log then
+  assert(vim.fn.rename(backup, log_file) == 0)
+end
+print("debug mode: ok")
