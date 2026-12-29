@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.0.7](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.6...v0.0.7) (2026-12-29)
+
+
+### Features
+
+* add debug mode for troubleshooting ([f858b1a](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/f858b1a4e5d2e2c35b4f388fa23c2387fd5bd20d))
+
+
+### Bug Fixes
+
+* prevent hang when squashing last hunk ([52ca7c7](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/52ca7c75fcd9fda17566fa71dd259cba61368607))
+
+
+### Code Refactoring
+
+* **plugin:** support visual range in JJSquashHunk ([803b9a9](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/803b9a9eb0080c58e49e5ca5c1e9df7176eabb98))
+
+
+### Performance Improvements
+
+* **jj:** simplify hunk selection logic ([fc4d61b](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/fc4d61b9ff0aacde112cafb595e1e861e707f30f))
+* **squash:** compute hunks in diff editor ([33d9c12](https://github.com/RicardoRyn/jj-squash-hunk.nvim/commit/33d9c12c55443b54e32829858c4cab26aca94e70))
+
 ## [0.0.6](https://github.com/RicardoRyn/jj-squash-hunk.nvim/compare/v0.0.5...v0.0.6) (2026-12-21)
 
 
