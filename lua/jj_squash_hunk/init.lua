@@ -33,7 +33,10 @@ local function toml_str(s)
 end
 
 local function to_lf(s)
-  return (s:gsub("\r\n", "\n"))
+  if not s:find("\r\n", 1, true) then
+    return s, "\n"
+  end
+  return (s:gsub("\r\n", "\n")), "\r\n"
 end
 
 --- Split file content into lines, dropping only the final empty element
@@ -49,70 +52,40 @@ local function split_lines(content)
   return lines
 end
 
---- Compute hunks between two file contents with the builtin xdiff engine
---- Pure insertions (oldcount == 0) are split into one single-line hunk per
---- inserted line, so a selection can pick individual lines. Replacements and
---- deletions stay atomic: their old/new sides have no line-level correspondence.
----@return { oldstart: integer, oldcount: integer, newstart: integer, newcount: integer, newlines: string[] }[]?
-local function diff_hunks(parent_content, current_content)
-  local indices = vim.text.diff(parent_content, current_content, {
-    result_type = "indices",
-    -- ctxlen 0: each hunk is a maximal block of contiguous changed lines, the
-    -- finest granularity (pure insertions are split per line below).
-    ctxlen = 0,
-  })
-  if type(indices) ~= "table" then
-    return nil
-  end
-  local current_lines = split_lines(current_content)
-  local hunks = {}
-  for _, h in ipairs(indices) do
-    local oldstart, oldcount, newstart, newcount = h[1], h[2], h[3], h[4]
-    if oldcount == 0 then
-      for i = newstart, newstart + newcount - 1 do
-        hunks[#hunks + 1] = {
-          oldstart = oldstart,
-          oldcount = 0,
-          newstart = i,
-          newcount = 1,
-          newlines = { current_lines[i] },
-        }
-      end
-    else
-      local newlines = {}
-      -- if remove something, newstart > newstart + newcount - 1, so this loop is skipped
-      for i = newstart, newstart + newcount - 1 do
-        newlines[#newlines + 1] = current_lines[i]
-      end
-      hunks[#hunks + 1] = {
-        oldstart = oldstart,
-        oldcount = oldcount,
-        newstart = newstart,
-        newcount = newcount,
-        newlines = newlines,
-      }
-    end
-  end
-  return hunks
-end
-
---- Build a selector returning the hunks whose new-side lines overlap any of the
---- given 1-based inclusive line ranges.
+--- Select only the requested lines of insertions. Replacements and deletions
+--- stay atomic; either line adjacent to a deletion can select it.
 ---@param ranges { [1]: integer, [2]: integer }[]
 local function by_ranges(ranges)
-  return function(hunks)
+  table.sort(ranges, function(a, b)
+    return a[1] < b[1]
+  end)
+  return function(indices, current_lines)
     local selected = {}
-    for _, h in ipairs(hunks) do
-      local s, e
-      if h.newcount == 0 then
-        s, e = math.max(1, h.newstart), h.newstart + 1
-      else
-        s, e = h.newstart, h.newstart + h.newcount - 1
+    for _, h in ipairs(indices) do
+      local oldstart, oldcount, newstart, newcount = unpack(h)
+      local first, last = newstart, newstart + newcount - 1
+      if newcount == 0 then
+        first, last = math.max(1, newstart), newstart + 1
       end
       for _, r in ipairs(ranges) do
-        if s <= r[2] and e >= r[1] then
-          selected[#selected + 1] = h
+        if r[1] > last then
           break
+        end
+        if r[2] >= first then
+          local from, to = newstart, newstart + newcount - 1
+          if oldcount == 0 then
+            from, to = math.max(first, r[1]), math.min(last, r[2])
+          end
+          local newlines = {}
+          for i = from, to do
+            newlines[#newlines + 1] = current_lines[i]
+          end
+          selected[#selected + 1] = { oldstart = oldstart, oldcount = oldcount, newlines = newlines }
+          if to == last or oldcount > 0 then
+            break
+          end
+          -- Skip lines already selected by an overlapping range.
+          first = to + 1
         end
       end
     end
@@ -198,9 +171,7 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, select)
   local parent_raw = show.code == 0 and show.stdout or ""
   -- jj can store LF while the working copy uses CRLF (working-copy.eol-conversion);
   -- diffing the raw bytes would then mark every line as changed.
-  local eol = parent_raw:find("\r\n", 1, true) and "\r\n" or "\n"
-  local parent_content = to_lf(parent_raw)
-  local parent_lines = split_lines(parent_content)
+  local parent_content, eol = to_lf(parent_raw)
 
   -- Read the file from disk so the squash matches exactly what jj will snapshot.
   -- If the user declined to save, pending buffer edits are deliberately excluded.
@@ -211,15 +182,15 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, select)
   local current_content = to_lf(fh:read("*a") or "")
   fh:close()
 
-  local hunks = diff_hunks(parent_content, current_content)
-  if not hunks then
+  local hunks = vim.text.diff(parent_content, current_content, { result_type = "indices", ctxlen = 0 })
+  if type(hunks) ~= "table" then
     return notify("Failed to compute diff.", vim.log.levels.ERROR)
   end
   if #hunks == 0 then
     return notify("No changes between the parent change and this file.", vim.log.levels.WARN)
   end
 
-  local selected = select(hunks)
+  local selected = select(hunks, split_lines(current_content))
   if #selected == 0 then
     return notify("No changed hunk under the cursor.", vim.log.levels.WARN)
   end
@@ -228,7 +199,7 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, select)
   -- parent's own line endings. writefile() writes a Lua string as a blob, so the
   -- bytes land unmodified.
   local prepared = tmpdir .. "/prepared"
-  local prepared_lines = apply_hunks(parent_lines, selected)
+  local prepared_lines = apply_hunks(split_lines(parent_content), selected)
   vim.fn.writefile(#prepared_lines > 0 and (table.concat(prepared_lines, eol) .. eol) or "", prepared)
 
   -- One-shot diff editor: headless nvim copies the prepared file into $output.
@@ -243,10 +214,14 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, select)
     "os.exit(0)",
   }, script)
 
-  -- Snapshot the parent's id so refresh_jj_diff_views can find jj.nvim's diff
-  -- scratch buffer. It is the change id, which a squash does not change; the
-  -- refresh re-resolves it anyway for divergent parents or a moved `@-`.
-  local old_parent_id = resolve_rev_id("@-", root)
+  -- Only jj.nvim revision buffers for this path need the pre-squash parent ID.
+  local old_parent_id
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_get_name(buf):match("^jj://[^/]+/(.*)$") == relpath then
+      old_parent_id = resolve_rev_id("@-", root)
+      break
+    end
+  end
 
   local sq = run({
     "jj",
@@ -279,15 +254,14 @@ local function squash(tmpdir, bufnr, filepath, root, relpath, select)
 
   refresh_jj_diff_views(old_parent_id, relpath, root, bufnr)
 
-  -- Insertion sub-hunks are single lines; report them separately so a mixed
-  -- selection (picked lines + whole replacement/deletion hunks) is visible.
-  local nlines = 0
+  local nlines, nhunks = 0, 0
   for _, h in ipairs(selected) do
     if h.oldcount == 0 then
-      nlines = nlines + 1
+      nlines = nlines + #h.newlines
+    else
+      nhunks = nhunks + 1
     end
   end
-  local nhunks = #selected - nlines
   local parts = {}
   if nlines > 0 then
     parts[#parts + 1] = string.format("%d line(s)", nlines)
@@ -301,7 +275,7 @@ end
 --- Shared prelude: validate the buffer, resolve paths, handle unsaved changes,
 --- then run `squash` asynchronously with the given hunk selector.
 ---@param bufnr integer
----@param select fun(hunks: table[]): table[]
+---@param select fun(indices: integer[][], current_lines: string[]): table[]
 local function run_squash(bufnr, select)
   if busy then
     return notify("A squash is already in progress.", vim.log.levels.WARN)
