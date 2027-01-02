@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+  pull_request:
 
 permissions:
   contents: write
@@ -12,7 +13,36 @@ permissions:
 name: release-please
 
 jobs:
+  test:
+    # A release commit only bumps the version and the changelog, so its code was tested already.
+    if: "${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(main): release ') }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # v0.13.0 is the minimum supported version; nightly catches upcoming Neovim changes early.
+        neovim: ["v0.13.0", "nightly"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Neovim ${{ matrix.neovim }}
+        run: |
+          curl -fsSL -o nvim.tar.gz "https://github.com/neovim/neovim/releases/download/${{ matrix.neovim }}/nvim-linux-x86_64.tar.gz"
+          mkdir nvim-bin
+          tar -xzf nvim.tar.gz -C nvim-bin --strip-components=1
+          echo "$PWD/nvim-bin/bin" >> "$GITHUB_PATH"
+      - name: Install jj
+        run: |
+          curl -fsSL -o jj.tar.gz "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-x86_64-unknown-linux-musl.tar.gz"
+          mkdir jj-bin
+          tar -xzf jj.tar.gz -C jj-bin
+          echo "$PWD/jj-bin" >> "$GITHUB_PATH"
+      - name: Run squash tests
+        run: nvim --clean -i NONE -l tests/squash.lua
+
   release-please:
+    needs: test
+    # always() is needed to evaluate this condition when test was skipped or failed.
+    if: "${{ always() && github.event_name != 'pull_request' && needs.test.result != 'failure' && needs.test.result != 'cancelled' }}"
     runs-on: ubuntu-latest
     steps:
       - uses: googleapis/release-please-action@v4
